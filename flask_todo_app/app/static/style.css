@@ -1,0 +1,51 @@
+* { box-sizing: border-box; }
+
+body {
+    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 1.5rem;
+    color: #1a1a1a;
+    background: #fafafa;
+}
+
+header a { text-decoration: none; color: inherit; }
+
+.flashes { list-style: none; padding: 0; }
+.flash { padding: 0.5rem 1rem; border-radius: 6px; margin-bottom: 0.5rem; }
+.flash-success { background: #d4f8d4; }
+.flash-error { background: #f8d4d4; }
+
+form.toggle-form, form.delete-form { display: inline; }
+
+.add-task form {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+}
+
+.filters { display: flex; gap: 1rem; margin-bottom: 1rem; }
+.filters a { text-decoration: none; color: #555; }
+.filters a.active { font-weight: bold; color: #1a1a1a; }
+
+.task-list ul { list-style: none; padding: 0; }
+.task {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    border-bottom: 1px solid #eee;
+}
+.task.done .title { text-decoration: line-through; color: #999; }
+.task .description { color: #666; font-size: 0.9em; }
+.badge {
+    font-size: 0.75em;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: #eee;
+}
+.priority-high .badge { background: #ffd6d6; }
+.priority-low .badge { background: #e0f0ff; }
+
+.empty { color: #888; font-style: italic; }

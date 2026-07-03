@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Task Manager — All Tasks{% endblock %}
+
+{% block content %}
+    <section class="add-task">
+        <h2>Add a task</h2>
+        <form method="post" action="{{ url_for('main.add_task') }}">
+            <input type="text" name="title" placeholder="What needs doing?" required maxlength="200">
+            <input type="text" name="description" placeholder="Details (optional)" maxlength="500">
+            <select name="priority">
+                <option value="low">Low</option>
+                <option value="normal" selected>Normal</option>
+                <option value="high">High</option>
+            </select>
+            <button type="submit">Add</button>
+        </form>
+    </section>
+
+    <nav class="filters">
+        {% for f in ["all", "active", "done"] %}
+            <a href="{{ url_for('main.index', filter=f) }}"
+               class="{{ 'active' if current_filter == f else '' }}">
+                {{ f | capitalize }}
+            </a>
+        {% endfor %}
+    </nav>
+
+    <section class="task-list">
+        {% if tasks %}
+            <ul>
+                {% for task in tasks %}
+                    <li class="task priority-{{ task.priority }} {{ 'done' if task.done else '' }}">
+                        <form method="post" action="{{ url_for('main.toggle_task', task_id=task.id) }}" class="toggle-form">
+                            <button type="submit" aria-label="Toggle done">
+                                {{ "✅" if task.done else "⬜" }}
+                            </button>
+                        </form>
+
+                        <span class="title">{{ task.title }}</span>
+                        {% if task.description %}
+                            <span class="description">— {{ task.description }}</span>
+                        {% endif %}
+                        <span class="badge">{{ task.priority }}</span>
+
+                        <a href="{{ url_for('main.edit_task', task_id=task.id) }}">Edit</a>
+                        <form method="post" action="{{ url_for('main.delete_task', task_id=task.id) }}" class="delete-form">
+                            <button type="submit">Delete</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty">No tasks in "{{ current_filter }}" — add one above.</p>
+        {% endif %}
+    </section>
+{% endblock %}
