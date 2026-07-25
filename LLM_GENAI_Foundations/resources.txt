@@ -1,0 +1,228 @@
+================================================================================
+RESOURCES - EVERY EXTERNAL LINK USED IN THIS MODULE
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations
+================================================================================
+
+One place to find everything referenced across the 18 lectures and 18 code
+examples. Instructors: open the LIVE DEMO section before class starts.
+
+NOTE: URLs in this ecosystem move. If a link 404s, search the provider's docs
+site rather than assuming the resource is gone.
+
+
+================================================================================
+1. LIVE DEMO TOOLS - HAVE THESE OPEN DURING CLASS
+================================================================================
+
+OpenAI Tokenizer playground                     [Lecture 02 - the key demo]
+    https://platform.openai.com/tokenizer
+    Paste a sentence, see it split into coloured tokens with a live count.
+    The single most useful in-class demo in this module. Try: an English
+    sentence next to its Urdu translation, and "the" next to " the".
+
+Google AI Studio                                [Lecture 04 - temperature]
+    https://aistudio.google.com
+    Free playground with a live temperature slider and a system-instruction
+    box. Also where you get a free Gemini API key.
+
+OpenAI Playground                               [Lectures 04, 11]
+    https://platform.openai.com/playground
+    Separate system-prompt box, temperature and top_p controls.
+
+Anthropic Console Workbench                     [Lectures 04, 11]
+    https://console.anthropic.com/workbench
+    Prompt testing with a separate system prompt field.
+
+The Illustrated Transformer                     [Lecture 06]
+    https://jalammar.github.io/illustrated-transformer/
+    Jay Alammar's visual walkthrough. In class, show the attention-weight
+    diagrams only - do not read the article aloud.
+
+
+================================================================================
+2. API KEY CONSOLES  (Lecture 07)
+================================================================================
+
+REMINDER: these are DEVELOPER consoles, separate from the consumer chat
+products. A ChatGPT Plus or Claude Pro subscription gives you NO API credit.
+
+OpenAI - create keys
+    https://platform.openai.com/api-keys
+OpenAI - billing and spending limits
+    https://platform.openai.com/settings/organization/billing/overview
+
+Anthropic - create keys
+    https://console.anthropic.com/settings/keys
+Anthropic - billing
+    https://console.anthropic.com/settings/billing
+
+Google AI Studio - create key  (FREE TIER, no card required)
+    https://aistudio.google.com/apikey
+
+
+================================================================================
+3. PRICING PAGES  (Lectures 08, 10)
+================================================================================
+
+>>> These change every few months. Open them LIVE in class and read today's
+>>> numbers off the screen. Do not quote figures from the lecture notes.
+
+OpenAI pricing
+    https://openai.com/api/pricing/
+Anthropic pricing
+    https://www.anthropic.com/pricing#api
+Google Gemini pricing (including free tier limits)
+    https://ai.google.dev/gemini-api/docs/pricing
+
+
+================================================================================
+4. MODEL LISTS AND CONTEXT WINDOWS  (Lectures 03, 08)
+================================================================================
+
+>>> Also change frequently. Every code example has a MODEL constant marked
+>>> "VERIFY BEFORE CLASS" - these are the pages to verify against.
+
+OpenAI models
+    https://platform.openai.com/docs/models
+Anthropic models
+    https://docs.anthropic.com/en/docs/about-claude/models
+Google Gemini models
+    https://ai.google.dev/gemini-api/docs/models
+Model deprecation schedules (check before pinning a model in production)
+    https://platform.openai.com/docs/deprecations
+    https://docs.anthropic.com/en/docs/about-claude/model-deprecations
+
+
+================================================================================
+5. OFFICIAL API DOCUMENTATION
+================================================================================
+
+OpenAI
+    API reference ............ https://platform.openai.com/docs/api-reference
+    Python SDK on GitHub ..... https://github.com/openai/openai-python
+    Text generation guide .... https://platform.openai.com/docs/guides/text
+    Streaming ................ https://platform.openai.com/docs/guides/streaming
+    Structured outputs ....... https://platform.openai.com/docs/guides/structured-outputs
+    Function calling ......... https://platform.openai.com/docs/guides/function-calling
+    Prompt caching ........... https://platform.openai.com/docs/guides/prompt-caching
+    Batch API ................ https://platform.openai.com/docs/guides/batch
+
+Anthropic
+    API reference ............ https://docs.anthropic.com/en/api/
+    Python SDK on GitHub ..... https://github.com/anthropics/anthropic-sdk-python
+    Messages API ............. https://docs.anthropic.com/en/api/messages
+    Streaming ................ https://docs.anthropic.com/en/docs/build-with-claude/streaming
+    Tool use ................. https://docs.anthropic.com/en/docs/build-with-claude/tool-use
+    Prompt engineering guide . https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview
+
+Google Gemini
+    API docs ................. https://ai.google.dev/gemini-api/docs
+    Python SDK on GitHub ..... https://github.com/googleapis/python-genai
+      NOTE: the CURRENT package is `google-genai`, imported as
+      `from google import genai`. The older `google-generativeai` package is
+      deprecated - do not install both.
+    Text generation .......... https://ai.google.dev/gemini-api/docs/text-generation
+    Function calling ......... https://ai.google.dev/gemini-api/docs/function-calling
+    Rate limits (free tier) .. https://ai.google.dev/gemini-api/docs/rate-limits
+
+
+================================================================================
+6. LIBRARIES USED IN code_examples/
+================================================================================
+
+python-dotenv .... https://github.com/theskumar/python-dotenv
+tiktoken ......... https://github.com/openai/tiktoken
+                   OpenAI's tokenizer. Counts are an ESTIMATE for other
+                   providers, not exact.
+transformers ..... https://huggingface.co/docs/transformers
+pipeline guide ... https://huggingface.co/docs/transformers/main_classes/pipelines
+PyTorch (CPU) .... https://pytorch.org/get-started/locally/
+
+
+================================================================================
+7. MODELS DOWNLOADED BY THE LOCAL SCRIPTS
+================================================================================
+
+Qwen2.5-0.5B-Instruct               [script 04, ~1 GB]
+    https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct
+    Small instruct model that runs on a CPU-only laptop.
+
+DistilBERT SST-2 sentiment          [script 05, ~270 MB]
+    https://huggingface.co/distilbert-base-uncased-finetuned-sst-2-english
+    Encoder-only classifier. Fast on CPU.
+
+Lighter alternative if a laptop struggles with script 04:
+    https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct
+
+Hugging Face model hub (browse by task and size)
+    https://huggingface.co/models
+
+
+================================================================================
+8. PROMPT ENGINEERING REFERENCES  (Lectures 11-16)
+================================================================================
+
+Anthropic prompt engineering guide - the most practical of the three
+    https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview
+OpenAI prompt engineering guide
+    https://platform.openai.com/docs/guides/prompt-engineering
+Google prompting guide
+    https://ai.google.dev/gemini-api/docs/prompting-strategies
+Learn Prompting (free, structured, beginner-friendly)
+    https://learnprompting.org/
+
+
+================================================================================
+9. GOING DEEPER - OPTIONAL, FOR CURIOUS STUDENTS
+================================================================================
+
+"Attention Is All You Need" (2017) - the original transformer paper
+    https://arxiv.org/abs/1706.03762
+    Do NOT assign this. Mention it exists; the Illustrated Transformer above
+    is the readable version.
+
+"Chain-of-Thought Prompting Elicits Reasoning in LLMs"  [Lecture 13]
+    https://arxiv.org/abs/2201.11903
+
+"Lost in the Middle: How Language Models Use Long Contexts"  [Lectures 03, 15]
+    https://arxiv.org/abs/2307.03172
+
+3Blue1Brown - visual introduction to neural networks and transformers
+    https://www.3blue1brown.com/topics/neural-networks
+    Excellent for students who want intuition without mathematics.
+
+Andrej Karpathy - "Let's build GPT: from scratch, in code"
+    https://www.youtube.com/watch?v=kCc8FmEb1nY
+    NOTE: this builds and TRAINS a tiny model, which is outside this course's
+    scope (see Lecture 05). Offer it only to students who ask for it, and be
+    clear that it is enrichment, not required material.
+
+
+================================================================================
+10. SECURITY  (Lecture 07)
+================================================================================
+
+GitHub - removing sensitive data from a repository
+    https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository
+    REMINDER: revoking the leaked key comes FIRST. Cleaning git history second.
+    A revoked key in public history is harmless; a live key anywhere is not.
+
+GitHub secret scanning
+    https://docs.github.com/en/code-security/secret-scanning/about-secret-scanning
+
+OWASP Top 10 for LLM Applications - prompt injection and related risks
+    https://owasp.org/www-project-top-10-for-large-language-model-applications/
+    Relevant to Lecture 15 (failure 5) and revisited in the production module.
+
+
+================================================================================
+11. COURSE-INTERNAL POINTERS
+================================================================================
+
+Previous module .... Lectures/python_mastery_for_ai_developers.ipynb
+                     Lectures/flask_for_ai_developers.ipynb
+                     Lectures/flask_todo_app/
+This module ........ Lectures/LLM_GENAI_Foundations/
+Next module ........ RAG & Knowledge Systems (weeks 7-8) - see the hand-off
+                     section at the end of lectures/17_llm_limitations_and_
+                     hallucinations.txt

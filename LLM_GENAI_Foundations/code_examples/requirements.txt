@@ -1,0 +1,31 @@
+# SMIT GenAI Course - Module 2: LLM & GenAI Foundations
+# Install with:  pip install -r requirements.txt
+#
+# INSTRUCTOR NOTE: these are minimum-version floors, not exact pins. Exact pins
+# rot quickly in this ecosystem and cause install failures on student laptops
+# months later. Before teaching, run a clean install in a fresh venv and confirm
+# it still resolves. If a provider ships a breaking major version, add an upper
+# bound here rather than debugging it live in class.
+
+# --- Provider SDKs ----------------------------------------------------------
+openai>=1.60                # scripts 01, 06, 07, 09-18
+anthropic>=0.49             # scripts 02, 06, 08
+google-genai>=1.0           # scripts 03, 06
+                            # NOTE: this is the CURRENT Google SDK, imported as
+                            # `from google import genai`. The older package
+                            # `google-generativeai` (imported as
+                            # `google.generativeai`) is deprecated - do not
+                            # install both, they conflict in confusing ways.
+
+# --- Open-source / local inference ------------------------------------------
+transformers>=4.48          # scripts 04, 05
+torch>=2.2                  # backend for transformers
+                            # This installs the CPU build on most systems. On
+                            # Linux it may pull large CUDA wheels; if disk space
+                            # is tight, install the CPU-only build first:
+                            #   pip install torch --index-url \
+                            #     https://download.pytorch.org/whl/cpu
+
+# --- Utilities --------------------------------------------------------------
+python-dotenv>=1.0          # every script - loads API keys from .env
+tiktoken>=0.8               # scripts 10, 11 - token counting

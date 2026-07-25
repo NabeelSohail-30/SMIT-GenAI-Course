@@ -1,0 +1,176 @@
+================================================================================
+LECTURE 02 - TOKENS AND TOKENIZATION
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 4
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+What a token actually is, why it is not the same thing as a word, and why this
+one detail controls both how much you can send to a model and how much your
+bill will be at the end of the month.
+
+
+THE PROBLEM TOKENS SOLVE
+------------------------
+A model is a mathematical function. It cannot consume the string "hello" - it
+consumes numbers. So every piece of text has to be converted into numbers before
+the model sees it, and converted back afterwards.
+
+The obvious approaches both fail:
+
+  Option A - one number per WORD.
+    Problem: how many words exist? English alone has hundreds of thousands, plus
+    names, typos, slang, and new words invented daily. And what about
+    "user_id_lookup" or "adalat" or an emoji? Anything not in your list becomes
+    "unknown" and the model is blind to it.
+
+  Option B - one number per CHARACTER.
+    Problem: the list is tiny and nothing is ever unknown, but now "internation-
+    alization" is 20 separate steps in the prediction loop instead of a couple.
+    Sequences become extremely long and the model has to work much harder to see
+    that "cat" is one concept.
+
+Tokenization is the compromise: split text into SUBWORD pieces. Common words
+stay whole. Rare words get split into recognisable fragments. Nothing is ever
+unknown, because in the worst case you fall back to very small pieces.
+
+
+WHAT A TOKEN LOOKS LIKE IN PRACTICE
+-----------------------------------
+A token is roughly "a common chunk of characters." Some real behaviour you can
+demonstrate:
+
+  - "hello" is one token. It is extremely common.
+  - "tokenization" is usually two or three tokens - something like
+    "token" + "ization".
+  - "Islamabad" may be two tokens, while "London" is one, purely because of how
+    often each appeared in the text the tokenizer was built from.
+  - The leading space is usually part of the token. " the" (with space) and
+    "the" (without) are DIFFERENT tokens. This surprises everyone the first
+    time.
+  - Punctuation is usually its own token.
+  - A single emoji can be several tokens.
+  - Non-English text is often much less efficient. The same sentence in Urdu or
+    Arabic can cost 2-3x the tokens of its English translation, because the
+    tokenizer was built mostly from English text. This has a direct cost
+    implication for anyone building for a local market.
+
+The rough rule of thumb for English:
+
+    1 token  ~= 4 characters
+    1 token  ~= 0.75 words
+    100 tokens ~= 75 words
+    1 page of plain text ~= 500-700 tokens
+
+Treat those as estimates for planning, never for billing. When you need an exact
+number, count it (code_examples/10_token_counting_demo.py).
+
+
+DIFFERENT MODELS, DIFFERENT TOKENIZERS
+--------------------------------------
+There is no single universal tokenizer. OpenAI, Anthropic, Google and open
+source models each use their own. The same sentence can be 18 tokens for one
+provider and 21 for another.
+
+Practical consequence: a token count from OpenAI's `tiktoken` library is a good
+estimate for other providers, but it is not exact. When precision matters -
+for example when you are enforcing a hard limit before sending - use the
+provider's own counting endpoint or library.
+
+
+A WORKED EXAMPLE
+----------------
+Take the sentence:
+
+    "Tokenization isn't intuitive at first."
+
+Read as a human, that is 5 words. A typical tokenizer produces something in the
+range of 9-11 tokens, because it splits roughly like this:
+
+    "Token" | "ization" | " isn" | "'t" | " intuitive" | " at" | " first" | "."
+
+Notice what happened:
+  - "Tokenization" became 2 tokens because the whole word is uncommon but both
+    halves are common.
+  - The contraction "isn't" was split at the apostrophe.
+  - Four of the tokens carry a leading space.
+  - The full stop is its own token.
+
+Now take a different sentence with the same word count:
+
+    "The cat sat on the mat."
+
+That is likely 7 tokens - almost one per word - because every single word is
+extremely common.
+
+Same word count. Very different token count. That is the whole lesson: you
+cannot look at text and know its cost without counting.
+
+
+WHY YOU SHOULD CARE - TWO REASONS
+---------------------------------
+1. CONTEXT WINDOW. The hard limit on how much you can send to a model is
+   measured in tokens, not words or characters (Lecture 03). If a model accepts
+   200,000 tokens, you need to know how many tokens your 40-page PDF is before
+   you find out the hard way with a 400 error.
+
+2. COST. You are billed per token, separately for input and output (Lecture 10).
+   Every word in your system prompt is billed on EVERY single request. A
+   carelessly verbose system prompt, sent 100,000 times a month, is a real line
+   item on a real invoice.
+
+There is a third, more subtle reason worth mentioning to a curious class: some
+famously odd LLM failures are tokenization artefacts. When a model miscounts the
+letters in a word, it is partly because it never saw individual letters - it saw
+a couple of chunks. The model's view of text is genuinely not our view of text.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+Open the tokenizer playground:
+
+    https://platform.openai.com/tokenizer
+
+Paste these in one at a time and let students watch the count and the coloured
+highlighting change:
+
+  1. "The cat sat on the mat."
+       -> near one token per word. Baseline.
+
+  2. "Tokenization isn't intuitive at first."
+       -> more tokens than words. Point out the split inside "Tokenization" and
+          the apostrophe split.
+
+  3. "Muhammad Nabeel is a developer from Karachi, Pakistan."
+       -> point out which proper nouns survive as single tokens and which get
+          chopped. Ask students to guess before revealing.
+
+  4. Type "the" and then " the" (with a leading space) and show they are
+     different token IDs.
+
+  5. Paste a short paragraph of Urdu, then paste its English translation. Show
+     the token count difference. This one always lands - it makes the cost
+     argument concrete for a Pakistani audience.
+
+  6. Paste a small block of JSON. Show how much punctuation costs. This sets up
+     Lecture 14 on structured output.
+
+
+PAIRS WITH
+----------
+code_examples/10_token_counting_demo.py
+
+
+KEY TAKEAWAYS
+-------------
+1. A token is a subword chunk of text, not a word. Common words are one token;
+   rare words are split into several.
+2. Rough English estimate: 1 token ~= 4 characters ~= 0.75 words. Use it for
+   planning, never for billing.
+3. Leading spaces and punctuation are part of tokenization, and non-English text
+   typically costs significantly more tokens than English.
+4. Every provider tokenizes differently, so counts are not portable between
+   them.
+5. Tokens are the unit for BOTH the context window limit and your bill - which
+   is why this seemingly trivial detail matters more than any other in this
+   lecture series.

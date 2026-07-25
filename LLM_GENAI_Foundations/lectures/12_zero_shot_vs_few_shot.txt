@@ -1,0 +1,250 @@
+================================================================================
+LECTURE 12 - ZERO-SHOT VS FEW-SHOT PROMPTING
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 5
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+What "shots" means, why showing the model two or three examples is often more
+effective than another paragraph of instructions, and when the extra tokens are
+and are not worth paying for.
+
+
+THE VOCABULARY
+--------------
+A "shot" is an EXAMPLE of the task, complete with its correct answer, that you
+include in the prompt.
+
+  ZERO-SHOT  - You describe the task and provide no examples. "Classify the
+               sentiment of this review as positive, negative or neutral."
+
+  ONE-SHOT   - You include one worked example before the real input.
+
+  FEW-SHOT   - You include several (typically 2-5) worked examples.
+
+An important clarification, because the terminology misleads people: these
+examples teach the model nothing permanently. No weights change (Lecture 05).
+The examples are just text in the context window for that one request. Their
+influence lasts exactly as long as that request does. The academic term is
+"in-context learning," which is arguably a misleading name for what is really
+sophisticated pattern matching - and pattern matching is exactly what the model
+is built to do (Lecture 01).
+
+
+WHY IT WORKS
+------------
+Go back to the core mechanism. The model predicts the most plausible
+continuation of the text in front of it.
+
+If the text in front of it is a description of a task, the model has to infer
+the intended output format from the description - and there are many plausible
+ways to satisfy a description.
+
+But if the text in front of it is:
+
+    Input A -> Output A
+    Input B -> Output B
+    Input C ->
+
+then the most plausible continuation is overwhelmingly "an output shaped exactly
+like Output A and Output B." The pattern is right there. The model does not have
+to guess your intent - it can see it.
+
+This is the practical reason few-shot beats instructions for FORMAT: showing is
+a stronger signal than telling, because showing constrains the continuation
+directly. It is far easier to demonstrate the exact tone, structure and
+granularity you want than to describe them in words.
+
+
+A BEFORE-AND-AFTER EXAMPLE
+--------------------------
+Task: turn short, messy customer complaint messages from a food delivery app
+into a structured internal support summary.
+
+  ZERO-SHOT ATTEMPT
+
+  Prompt:
+      "Summarise this customer complaint for our support team:
+       'ordered biryani at 8pm still nothing its 9:30 rider not picking phone
+        this is third time'"
+
+  Run this five times and you get five structurally different responses:
+
+      Run 1: A polite paragraph. "The customer is reporting a significant delay
+             with their biryani order placed at 8pm..."
+      Run 2: A bulleted list with the headings Issue, Time, Impact.
+      Run 3: A single sentence.
+      Run 4: A paragraph plus an unrequested suggested apology message.
+      Run 5: A bulleted list, but with different headings than run 2.
+
+  Every one is a reasonable response to the instruction. None of them is
+  consistent with the others. If a downstream system - a ticketing tool, a
+  dashboard, a database - has to consume these, it is unusable. And notice that
+  no amount of re-running fixes it, because the prompt genuinely did not specify
+  a format.
+
+  You could try to fix it by writing more instructions: specify the headings,
+  specify the order, specify the length, specify not to add suggestions,
+  specify... This is where students usually end up with a 200-word instruction
+  block that still does not quite work, because prose is an imprecise way to
+  describe a format.
+
+  FEW-SHOT ATTEMPT
+
+  Prompt:
+      "Summarise customer complaints for our support team in the exact format
+       shown.
+
+       Complaint: 'food arrived cold and the naan was missing'
+       Summary:
+       Category: Order Quality
+       Urgency: Medium
+       Issue: Cold food delivered; one item (naan) missing from order.
+       Action: Refund missing item, quality flag to restaurant.
+
+       Complaint: 'been charged twice for one order check your app'
+       Summary:
+       Category: Billing
+       Urgency: High
+       Issue: Duplicate charge reported for a single order.
+       Action: Verify transactions, reverse duplicate charge.
+
+       Complaint: 'ordered biryani at 8pm still nothing its 9:30 rider not
+                   picking phone this is third time'
+       Summary:"
+
+  Now run it five times. All five responses have exactly four lines, exactly
+  those labels, in exactly that order, at roughly that length. Something like:
+
+      Category: Delivery Delay
+      Urgency: High
+      Issue: Order placed at 8pm undelivered at 9:30pm; rider unreachable.
+             Customer reports this is a repeat occurrence.
+      Action: Contact rider, escalate to delivery ops, review repeat-incident
+              history.
+
+  What the two examples communicated implicitly, without a word of instruction:
+    - The exact four fields and their order.
+    - That Category is a short noun phrase from a small implied set.
+    - That Urgency is a coarse scale, and roughly how to calibrate it - the
+      billing example being High teaches more about the threshold than a
+      definition would.
+    - That Issue is one or two clipped sentences, not a paragraph.
+    - That Action is imperative and operational.
+    - That the model should NOT add greetings, apologies or commentary.
+    - The overall register: internal, terse, unsentimental.
+
+  Try writing all of that out as instructions. It would run to a page, and it
+  would still be less precise than two examples.
+
+
+HOW TO CHOOSE AND WRITE YOUR EXAMPLES
+-------------------------------------
+The examples are doing real work, so choose them deliberately.
+
+  - USE 2-5. One example often gets copied too literally. Beyond about five you
+    are usually paying tokens for diminishing returns - though for genuinely
+    subtle tasks, more can help.
+
+  - MAKE THEM DIVERSE. If all your examples are complaints about late delivery,
+    the model may treat "late delivery" as the answer for everything. Cover
+    different categories, different lengths, different shapes.
+
+  - INCLUDE THE HARD CASES. This is the most under-used technique in the
+    lecture. If there is an edge case you keep getting wrong - an ambiguous
+    input, an empty field, a message in mixed English and Urdu - put that exact
+    case in as one of your examples with the correct answer. It is far more
+    effective than adding a rule about it.
+
+  - KEEP THE FORMAT RIGIDLY IDENTICAL. Same separators, same labels, same
+    spacing, every time. Any inconsistency between your examples is a signal to
+    the model that inconsistency is acceptable.
+
+  - WATCH THE LABEL BALANCE. If you show four positive examples and one
+    negative, you have quietly told the model that most things are positive. For
+    classification, either balance the classes or shuffle the order.
+
+  - PUT THEM AFTER THE INSTRUCTIONS, BEFORE THE REAL INPUT. Instructions, then
+    examples, then the actual task, with the real input last.
+
+A note on placement: for a repeated production task, put the instructions AND
+the examples in the SYSTEM prompt (Lecture 11) so every request gets them
+automatically, and keep only the real input in the user message. Some providers
+also let you express examples as alternating user/assistant message pairs, which
+can work better than one big text block. Both approaches are legitimate; test
+which performs better on your task.
+
+
+WHAT FEW-SHOT DOES NOT FIX
+--------------------------
+Be clear about the limits, or students will over-apply it.
+
+  - IT DOES NOT ADD KNOWLEDGE. Examples show the model HOW to answer, not new
+    facts about the world. If the model does not know your product catalogue,
+    three examples will not teach it - you need to supply the catalogue
+    (retrieval, next module).
+  - IT DOES NOT FIX REASONING. For multi-step problems, showing input-output
+    pairs without the reasoning in between does not help much. Showing the
+    reasoning is chain-of-thought - the next lecture.
+  - IT COSTS TOKENS ON EVERY REQUEST. Five examples might add 600 input tokens
+    to every single call, forever (Lecture 10). Worth it for a task that must be
+    consistent; wasteful for a one-off.
+
+
+WHEN TO USE WHICH
+-----------------
+  START ZERO-SHOT WHEN:
+    - The task is simple, common and well-known ("translate this to Urdu",
+      "summarise this article").
+    - The output is free-form prose where variation is fine.
+    - You are exploring and just want to see what the model does.
+
+  MOVE TO FEW-SHOT WHEN:
+    - You need a consistent, parseable output format.
+    - The task is specific to your domain or uses your internal vocabulary.
+    - Zero-shot output is "nearly right but inconsistent" - the classic signal.
+    - You need a particular tone, register or level of detail that is easier to
+      show than to describe.
+    - You have specific edge cases that keep going wrong.
+
+The professional workflow is: always TRY zero-shot first. It is cheaper, faster,
+and modern models are surprisingly good at it. Add examples only when you have
+observed a specific failure - and add the example that addresses that exact
+failure. That is prompt engineering as debugging (Lecture 16), rather than
+prompt engineering as superstition.
+
+Final note for later in the course: when you need a strictly machine-readable
+format, few-shot is good but native structured output and function calling
+(Lecture 14) are better still, because they enforce the format rather than
+merely suggesting it.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+Run code_examples/12_zero_shot_vs_few_shot.py, which runs the same task both
+ways and prints the outputs side by side.
+
+To make the inconsistency vivid, run the zero-shot version three or four times
+live and put the outputs next to each other on screen. Then run the few-shot
+version the same number of times. The zero-shot column looks like four different
+programs wrote it; the few-shot column looks like one. That visual is the
+lecture.
+
+
+PAIRS WITH
+----------
+code_examples/12_zero_shot_vs_few_shot.py
+
+
+KEY TAKEAWAYS
+-------------
+1. A "shot" is a worked example included in the prompt. Zero-shot = describe the
+   task; few-shot = show 2-5 examples of it being done correctly.
+2. It works because examples make the desired output the most plausible
+   continuation - showing constrains the model far more tightly than telling.
+3. Nothing is learned permanently. The examples are context for one request
+   only; no weights change.
+4. Choose examples deliberately: diverse, format-identical, class-balanced, and
+   including the edge cases you keep getting wrong.
+5. Try zero-shot first and add examples in response to observed failures.
+   Few-shot fixes FORMAT and STYLE, not missing knowledge or missing reasoning.

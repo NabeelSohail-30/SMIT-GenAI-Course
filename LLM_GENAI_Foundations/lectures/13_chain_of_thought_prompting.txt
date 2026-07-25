@@ -1,0 +1,227 @@
+================================================================================
+LECTURE 13 - CHAIN-OF-THOUGHT PROMPTING
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 5
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+Why asking a model to "think step by step" measurably improves its answers on
+some tasks, why that is a direct consequence of how generation works, and when
+it is pointless overhead you should not pay for.
+
+
+THE CORE IDEA
+-------------
+Chain-of-thought (CoT) prompting means asking the model to write out its
+reasoning BEFORE giving its final answer, instead of jumping straight to a
+conclusion.
+
+The famous minimal version is appending one phrase to your prompt:
+
+    "Let's think step by step."
+
+That is genuinely it. And on multi-step problems the improvement is large enough
+that it was a notable research result rather than a style preference.
+
+
+WHY IT WORKS - THE EXPLANATION THAT ACTUALLY MAKES SENSE
+---------------------------------------------------------
+Students often assume CoT makes the model "try harder" or "engage a reasoning
+mode". Neither is right, and the real explanation is more useful.
+
+Recall Lecture 01: the model generates one token at a time, and each token it
+produces becomes part of the input for the next one. There is a roughly fixed
+amount of computation available per token.
+
+Now consider a question that requires four separate steps of work. If you demand
+the answer immediately, the model must effectively complete all four steps
+within the computation available for producing the very first answer token.
+There is no room to do the work. It will produce whatever answer pattern looks
+most plausible - which, for arithmetic and logic, is often confidently wrong.
+
+If instead the model writes out its reasoning, each intermediate step becomes
+generated text. That text is then read back as input for the next step. The
+model has effectively given itself a scratchpad, and turned one impossible
+single-step computation into four manageable ones.
+
+Two useful ways to say this in class:
+  - "It is the difference between doing long division in your head and doing it
+    on paper. Same person, same ability - but the paper carries the intermediate
+    state."
+  - "Generated tokens are the model's working memory. CoT buys the model more
+    computation by letting it spend more tokens."
+
+There is a second, complementary reason: the training data. Text where someone
+reasons carefully step by step is far more likely to be followed by a correct
+conclusion than text that blurts out an answer. By starting down a
+careful-reasoning path, the model is completing a pattern that statistically
+ends in correctness.
+
+
+A WORKED EXAMPLE
+----------------
+Prompt (without CoT):
+
+    "A shop buys 12 boxes of mangoes at 850 rupees per box. They sell 8 boxes at
+     1,200 rupees each, and the remaining boxes go bad. What is the profit or
+     loss?"
+
+Asked for an immediate answer, a model may well reply:
+
+    "The profit is 1,200 rupees."
+
+Fluent, confident, and wrong. It looks like the model grabbed plausible-looking
+numbers and combined them in a plausible-looking way, which is exactly what it
+did.
+
+Now the same question with "Let's work through this step by step." appended:
+
+    "Step 1: Total cost. 12 boxes x 850 = 10,200 rupees.
+     Step 2: Total revenue. Only 8 boxes were sold, at 1,200 each.
+             8 x 1,200 = 9,600 rupees.
+     Step 3: The 4 unsold boxes produce no revenue but were already paid for,
+             so they are part of the cost, not a separate deduction.
+     Step 4: Profit or loss = revenue - cost = 9,600 - 10,200 = -600.
+
+     The shop makes a LOSS of 600 rupees."
+
+Correct. And note the extra value beyond correctness: the reasoning is VISIBLE.
+If the answer had been wrong, you could see precisely which step went wrong -
+which you cannot do with a bare number. For any application where a human
+reviews the output, that auditability is often worth more than the accuracy
+improvement itself.
+
+
+THE VARIANTS, IN ORDER OF EFFORT
+--------------------------------
+  1. ZERO-SHOT CoT - just append the instruction. "Let's think step by step."
+     Cheapest possible change, works surprisingly well, always the first thing
+     to try.
+
+  2. STRUCTURED CoT - tell the model WHICH steps to take, in order. Rather than
+     generic "think step by step", give it the actual procedure: "First identify
+     the total cost. Second, calculate actual revenue. Third, compare them."
+     This is much stronger than the generic version when you know the shape of
+     the problem, because you are supplying the reasoning skeleton rather than
+     hoping the model invents a good one.
+
+  3. FEW-SHOT CoT - combine with Lecture 12. Show 2-3 worked examples that
+     INCLUDE the full reasoning, not just the answers. This is the most
+     effective and most expensive form. It teaches both the reasoning style and
+     the output format at once, and it is the right tool when the reasoning
+     needs to follow your domain's specific logic.
+
+  4. SELF-CONSISTENCY - run the same CoT prompt several times at a non-zero
+     temperature and take the majority answer. Different reasoning paths that
+     converge on the same answer are good evidence. This measurably improves
+     accuracy on hard problems, at N times the cost. Worth knowing the term;
+     rarely worth the money outside high-stakes tasks.
+
+
+A CRITICAL PRACTICAL DETAIL: REASONING BEFORE ANSWER
+----------------------------------------------------
+The order is not optional, and getting it backwards silently destroys the whole
+benefit.
+
+If you ask for the answer first and the explanation after -
+
+    "Give your answer, then explain your reasoning."
+
+- then the answer token is generated BEFORE any reasoning exists. The model
+committed to a conclusion with no working, and then, because it reads its own
+output, it generates a justification for whatever it already said. You get a
+confident rationalisation of a possibly wrong answer, which is worse than no
+explanation at all because it looks trustworthy.
+
+Always: reasoning first, conclusion last. If your application needs to display
+only the final answer, have the model reason first and then emit the answer in a
+clearly delimited form you can extract - for example, ending with a line that
+begins "FINAL ANSWER:". Parse that line and hide the rest.
+
+
+WHEN NOT TO USE IT
+------------------
+CoT is not free. It costs more output tokens - often 5 to 10 times more - which
+means it is both slower and more expensive (Lecture 10). Output tokens are the
+expensive kind. On a high-volume task, reflexively adding CoT can multiply your
+bill for no benefit.
+
+  USE CoT FOR:
+    - Arithmetic and any word problem involving numbers.
+    - Multi-step logic, constraint puzzles, scheduling.
+    - Debugging: "trace what this code does with this input."
+    - Decisions that require weighing several factors against each other.
+    - Anything where a human would reach for a pen and paper.
+    - Anything where you need to AUDIT the answer, even if accuracy is fine.
+
+  SKIP CoT FOR:
+    - Classification into a fixed set of labels. "Is this spam?" needs no
+      reasoning paragraph.
+    - Simple extraction. Pulling an invoice number out of an email is a lookup.
+    - Translation, formatting, rewriting, tone changes.
+    - Straightforward factual recall.
+    - Anything where you observed the model already getting it right - the
+      honest test is whether CoT changes the accuracy, not whether it feels more
+      rigorous.
+
+Rule of thumb: if a competent human would answer instantly without thinking,
+the model does not need a scratchpad either.
+
+
+AN IMPORTANT MODERN CAVEAT: REASONING MODELS
+--------------------------------------------
+The landscape has shifted since CoT was first popularised. Several current
+models perform extended internal reasoning automatically before answering -
+these are variously called reasoning models, thinking models, or extended
+thinking modes, depending on provider.
+
+For those models:
+  - Telling them to "think step by step" is largely redundant. They already do,
+    internally, and you are typically billed for those reasoning tokens.
+  - Some providers explicitly advise against CoT-style prompting on these
+    models, because it can interfere with their trained reasoning process.
+  - Instead, the control you get is a budget or effort setting for how much
+    internal reasoning to spend.
+
+So the correct framing for students in 2026 is: CoT is a technique for
+standard models, and the underlying INSIGHT - that reasoning must be generated
+before the conclusion - is exactly what reasoning models automate. Check the
+current documentation for whichever model you are actually calling.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+Run code_examples/13_chain_of_thought_demo.py, which sends the same multi-step
+word problem with and without a CoT instruction and prints both answers.
+
+Two things to draw out:
+  1. Compare the answers for correctness. On a well-chosen problem, the
+     difference is stark. Note that on a strong current model the direct answer
+     may also be right - if so, that is a genuinely useful teaching moment about
+     models improving, and about testing rather than assuming.
+  2. Compare the OUTPUT LENGTHS the script prints. CoT is visibly more
+     expensive. Have students connect that to Lecture 10.
+
+If you want a reliable failure, use a problem with a distractor - a number in
+the question that should NOT be used in the calculation. Direct-answer attempts
+tend to use every number they are given.
+
+
+PAIRS WITH
+----------
+code_examples/13_chain_of_thought_demo.py
+
+
+KEY TAKEAWAYS
+-------------
+1. Chain-of-thought means having the model write out its reasoning before its
+   conclusion. The minimal version is appending "Let's think step by step."
+2. It works because generated tokens act as a scratchpad - reasoning aloud gives
+   the model more computation and more working memory for the problem.
+3. Order is critical: reasoning FIRST, answer LAST. Asking for the answer first
+   produces a rationalisation, not reasoning.
+4. Use it for multi-step arithmetic, logic and analysis. Skip it for
+   classification, extraction, translation and simple recall - it costs several
+   times more output tokens.
+5. Newer reasoning models do this internally and may not need (or want) explicit
+   CoT prompting. Check the docs for the model you are calling.

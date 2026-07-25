@@ -1,0 +1,249 @@
+================================================================================
+LECTURE 14 - STRUCTURED OUTPUT AND FUNCTION CALLING
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 5
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+How to get machine-readable data out of a model instead of prose, why "please
+reply in JSON" is the weakest of the available options, and why function calling
+- the strongest option - is also the foundation of everything the agents module
+will build later.
+
+
+THE PROBLEM
+-----------
+Everything so far has produced text for a human to read. But most real
+applications need to DO something with the output: save it to a database, put it
+in a Flask template, branch on it, send it to another API.
+
+Text is a terrible interface for that. If you ask "extract the customer's name
+and order number from this email" and get back:
+
+    "Sure! The customer's name is Ayesha Khan and the order number appears to be
+     ORD-4471."
+
+...then your code has to do string surgery on natural language, and that string
+will be phrased differently tomorrow. What you actually want is a dictionary
+with two keys.
+
+There are three ways to get one, and they are not equally reliable. Teach them
+in this order, because each one motivates the next.
+
+
+LEVEL 1 - JUST ASK FOR JSON
+---------------------------
+The obvious approach: instruct the model to reply in JSON, describe the shape
+you want, and parse the result.
+
+It works most of the time. And "most of the time" is precisely the problem. The
+recurring failure modes, all of which your students WILL hit:
+
+  - CONVERSATIONAL WRAPPING. "Sure! Here's the JSON you asked for:" followed by
+    the JSON, followed by "Let me know if you need anything else!" Your parser
+    dies on character one.
+  - MARKDOWN FENCING. The model wraps the JSON in a triple-backtick code block,
+    because that is how JSON appears in most of its training data. Now you need
+    to strip fences before parsing.
+  - INVALID JSON. Trailing commas, single quotes instead of double, unescaped
+    quotes inside a string value, an unterminated string because the response
+    hit the output token limit mid-object.
+  - SCHEMA DRIFT. Valid JSON, wrong shape. "order_no" instead of "order_number".
+    A string "4471" where you expected a number. A missing key when the field
+    was absent from the source text. A nested object where you expected a flat
+    one.
+  - COMMENTS. Some models helpfully add // explanatory comments, which are not
+    legal JSON.
+
+Mitigations that genuinely help at this level: put the exact schema in the
+system prompt, give one or two few-shot examples of correct output (Lecture 12),
+set temperature to 0, say "respond with ONLY the JSON object, no markdown, no
+explanation" - and then STILL wrap the parse in try/except and handle failure
+gracefully, because none of that is a guarantee.
+
+Level 1 is worth teaching precisely because it fails in instructive ways. Once
+students have watched their parser crash on "Sure! Here's the JSON:", the value
+of levels 2 and 3 is self-evident.
+
+
+LEVEL 2 - PROVIDER-ENFORCED STRUCTURED OUTPUT
+---------------------------------------------
+All major providers now offer a way to CONSTRAIN the output rather than request
+it. You supply a schema, and the provider guarantees - by restricting what
+tokens are permitted at each step of generation - that the output conforms.
+
+The names differ (JSON mode, structured outputs, response schemas, response
+format), and the details change, so check current docs. But the concept is the
+same everywhere and the distinction that matters is this:
+
+    LEVEL 1 ASKS THE MODEL TO PRODUCE VALID JSON.
+    LEVEL 2 MAKES IT IMPOSSIBLE FOR THE MODEL TO PRODUCE ANYTHING ELSE.
+
+That is a categorical difference, not an incremental improvement. When the
+schema is enforced at the decoding level, the "Sure! Here's the JSON" failure
+mode cannot occur, because that token sequence is not permitted.
+
+Two caveats to state honestly:
+  - Enforcement guarantees the SHAPE, not the CONTENT. A schema-valid response
+    can still contain a wrong or invented value. Validation is not verification.
+  - Some implementations require every field to be present and can be strict
+    about optional fields; read the docs rather than guessing.
+
+
+LEVEL 3 - FUNCTION CALLING / TOOL USE
+-------------------------------------
+This is the most capable option and the one that opens the rest of the course.
+
+The idea: instead of describing a JSON shape, you describe FUNCTIONS the model
+is allowed to call - each with a name, a description, and a schema for its
+parameters. The model then decides whether to call one, and returns a structured
+request to do so.
+
+Say that carefully, because the misconception here is universal:
+
+    THE MODEL DOES NOT EXECUTE ANYTHING.
+    It cannot run code, call APIs, or touch your database.
+    It returns a message that says "I would like to call get_weather with
+    city='Karachi'". YOUR CODE decides whether to run that, runs it, and sends
+    the result back.
+
+The model is a very good router and argument-filler. All execution, all
+authorisation, all safety checks remain in your application. This point matters
+enormously for security later, and it is worth repeating twice in class.
+
+The full loop has five steps:
+
+    1. You send the user's message along with a list of available tool
+       definitions.
+    2. The model replies either with ordinary text (no tool needed) or with a
+       structured tool-call request naming a tool and its arguments.
+    3. YOUR CODE validates the request and actually executes the function.
+    4. You send the function's result back to the model as a new message.
+    5. The model uses that result to write its final natural-language answer.
+
+Note that step 2 can produce SEVERAL tool calls at once, and that the loop can
+repeat - the model may call one tool, see the result, and decide it needs
+another. That loop, run until the model stops asking for tools, is essentially
+what an "agent" is. Everything in the LangChain and LangGraph module later in
+this course is built on this exact cycle. When you build script 15, you are
+building a one-step agent by hand.
+
+
+WHY FUNCTION CALLING IS MORE RELIABLE THAN ASKING FOR JSON
+-----------------------------------------------------------
+Even when you only want data and have no intention of calling a real function,
+function calling often produces better structured output than a JSON request.
+The reasons are worth spelling out:
+
+  - IT IS A FIRST-CLASS API FEATURE, NOT A TEXT CONVENTION. The arguments come
+    back in a dedicated field of the response object, separate from the text
+    content. There is no prose to strip and no fence to remove.
+
+  - THE MODELS WERE SPECIFICALLY TRAINED FOR IT. Tool use is a deliberate
+    capability that providers train and evaluate for, not an emergent behaviour
+    they hope holds.
+
+  - THE SCHEMA IS TYPED AND DESCRIBED. Each parameter has a type, a description,
+    and can be marked required or given an enum of allowed values. That is far
+    more information than a sentence describing a JSON shape - and the
+    descriptions genuinely steer the model.
+
+  - THE MODEL CAN DECLINE. If the input does not contain what a tool needs, a
+    well-designed setup lets the model say so in text instead of inventing
+    values to satisfy a schema. Forcing a JSON shape can pressure a model into
+    fabricating a field, which is a quiet and dangerous failure.
+
+A common professional pattern that surprises students: defining a
+"submit_extracted_data" tool that you never actually execute, purely to get
+reliable structured output. The tool-calling machinery is used as a typing
+system.
+
+
+A WORKED EXAMPLE
+----------------
+Task: from a free-text customer email, extract name, order number, issue
+category and urgency, and save them to a database.
+
+  LEVEL 1 in practice. You write a careful prompt with the schema. In testing
+  it works. In production, roughly 3% of responses fail to parse - a fence here,
+  a friendly preamble there, once a truncated object. At 5,000 emails a day that
+  is 150 failures daily that need a retry path and a dead-letter queue. Your
+  error handling is now bigger than your feature.
+
+  LEVEL 2 in practice. You define the schema with the provider's structured
+  output feature. Parse failures go to essentially zero. You still validate the
+  VALUES - checking that urgency is one of your three allowed strings, that the
+  order number matches your expected pattern - because shape is not meaning.
+
+  LEVEL 3 in practice. You define a tool called `create_support_ticket` with
+  typed parameters: customer_name (string), order_number (string), category
+  (enum of five values), urgency (enum of three values). The model returns a
+  clean call to it. Your code validates and executes it against the real
+  database.
+
+  And now something you could not do at levels 1 or 2 becomes natural: give the
+  model a SECOND tool, `request_more_information`, for emails that do not
+  contain enough detail. The model now routes between two behaviours instead of
+  being forced to produce a ticket for every input. That routing ability is the
+  step change - level 3 is not just a more reliable extractor, it is a decision
+  maker.
+
+
+PRACTICAL GUIDANCE
+------------------
+  - Use temperature 0 for any structured output task. Variation is only a
+    liability here.
+  - Do not stream structured output (Lecture 09). You need the whole thing
+    before you can act on it.
+  - Write genuinely good descriptions for your tools and their parameters. The
+    model reads them, and they are the main lever on whether it picks the right
+    tool with the right arguments. Treat them like docstrings for a colleague.
+  - Keep the number of tools modest. Accuracy degrades as the list grows long.
+  - Validate on your side regardless of the level you use. Enforced schemas
+    protect against malformed structure, never against wrong content.
+  - Watch the finish reason. A response cut off by the output token limit will
+    produce truncated, unparseable structure - and it will look like a model
+    quality problem when it is a max_tokens problem.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+1. Run code_examples/14_json_structured_output.py. It uses the level 1 approach
+   deliberately, including the graceful failure path. To make the failure real,
+   temporarily edit the prompt to remove the "respond with only JSON"
+   instruction and re-run until you get a preamble or a code fence. Watching the
+   parse fail on live output is the point of the exercise.
+
+2. Run code_examples/15_function_calling_tool_use.py, which walks the full
+   five-step loop with a fake weather tool and prints each step. Pause at step 2
+   and show the tool-call object in the response - students need to SEE that it
+   is structured data in a dedicated field, not text.
+
+3. At step 3, say out loud: "notice that WE are running this function. The model
+   just asked." Then, for effect, change the fake function to return a
+   deliberately absurd temperature and re-run - the model faithfully reports the
+   absurd value. That demonstrates the boundary better than any explanation: the
+   model has no independent access to the truth, only to what your code hands
+   back.
+
+
+PAIRS WITH
+----------
+code_examples/14_json_structured_output.py
+code_examples/15_function_calling_tool_use.py
+
+
+KEY TAKEAWAYS
+-------------
+1. Three levels of structured output: ask for JSON (fragile), use the provider's
+   enforced schema feature (reliable shape), or use function calling
+   (most capable).
+2. Asking for JSON fails through preambles, markdown fences, invalid syntax and
+   schema drift - always wrap the parse in try/except and handle failure.
+3. Enforced structured output makes non-conforming output impossible at the
+   decoding level. It guarantees shape, never correctness of content.
+4. In function calling the model NEVER executes anything. It returns a request;
+   your code validates and runs it, then returns the result for the model to use.
+5. That request-execute-return loop is the foundation of agents - this lecture
+   is the direct groundwork for the LangChain/LangGraph module later in the
+   course.

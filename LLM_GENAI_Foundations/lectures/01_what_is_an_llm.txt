@@ -1,0 +1,166 @@
+================================================================================
+LECTURE 01 - WHAT IS AN LLM?
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 4
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+What a Large Language Model actually does when you send it a prompt, why the
+output can feel intelligent even though nothing is "thinking," and why framing
+it correctly in your head will save you hours of debugging later.
+
+
+THE ONE-SENTENCE VERSION
+------------------------
+An LLM is a program that, given some text, predicts the most plausible next
+piece of text - and then does that over and over until it decides to stop.
+
+That's it. Everything else in this module is a detail on top of that sentence.
+
+
+THE AUTOCOMPLETE ANALOGY (START HERE)
+-------------------------------------
+You already know autocomplete. You type "def calc" in VS Code and it suggests
+"calculate_total". You type "Dear" in Gmail and it suggests "Dear Sir/Madam".
+
+An LLM is that same idea, scaled up enormously:
+
+  - Your phone's autocomplete looks at the last word or two.
+  - An LLM looks at everything you wrote - potentially hundreds of pages of it -
+    plus everything it has already written in its own reply.
+
+  - Your phone's autocomplete learned from a dictionary and your typing habits.
+  - An LLM learned from an enormous amount of text: books, documentation,
+    forums, code repositories, articles, transcripts.
+
+So when you ask "Write a Flask route that returns JSON", the model is not
+consulting a Flask manual. It has seen so many thousands of Flask routes during
+training that "what text plausibly comes after this request" happens to be a
+correct-looking Flask route. The correctness is a side effect of the pattern
+being extremely well represented in the training text.
+
+
+"LARGE", "LANGUAGE", "MODEL" - WORD BY WORD
+-------------------------------------------
+LANGUAGE - it operates on text. Text in, text out. (Newer models also accept
+           images or audio, but the core mechanism is unchanged.)
+
+MODEL    - it is a mathematical function with a huge number of tunable numbers
+           inside it, called parameters or weights. Think of them as billions of
+           dials. Training is the process of setting those dials. Once training
+           is finished, the dials are frozen. When you call the API, you are
+           using a frozen model.
+
+LARGE    - the parameter count is in the billions, and the training text was in
+           the trillions of words. "Large" is doing real work in that name:
+           certain abilities (following instructions, translating, writing
+           working code) only started appearing once models crossed a certain
+           size. Small models can't do them at all.
+
+
+HOW ONE RESPONSE IS ACTUALLY PRODUCED
+-------------------------------------
+This is the part most people get wrong, so let's walk through it slowly.
+
+Suppose you send the prompt: "The capital of Pakistan is"
+
+The model does NOT generate the whole answer in one shot. It runs a loop:
+
+  Step 1 - Read "The capital of Pakistan is".
+           Produce a ranked list of candidate next pieces of text, with a
+           probability attached to each. Something like:
+              "Islamabad"  -> very likely
+              "Karachi"    -> unlikely
+              "located"    -> somewhat likely
+              "Lahore"     -> unlikely
+           Pick one. Say it picks "Islamabad".
+
+  Step 2 - Now read "The capital of Pakistan is Islamabad".
+           Predict the next piece again. Maybe it picks ".".
+
+  Step 3 - Now read "The capital of Pakistan is Islamabad."
+           Predict again. Maybe it picks a special "I'm done" signal, and the
+           loop stops.
+
+Three things follow directly from this loop, and all three will matter to you
+as an engineer:
+
+  (a) The model reads its own output. Every word it generates becomes part of
+      the input for the next step. This is why a response that starts badly
+      often continues badly - it is now completing a bad beginning.
+
+  (b) Generation is sequential, so longer answers genuinely take longer. This
+      is not network lag. This is why streaming exists (Lecture 09).
+
+  (c) There is a choice being made at every step - "pick one" from a ranked
+      list. HOW that pick is made is controlled by temperature and top_p
+      (Lecture 04). It is the reason the same prompt can give different answers.
+
+
+WHY IT FEELS INTELLIGENT
+------------------------
+Because to predict the next word really well across an enormous variety of text,
+the model was forced to internalise a lot of structure. To correctly continue
+"The bug was that the loop index started at" it helps to have absorbed how loops
+behave. To continue a paragraph of Urdu, it helps to have absorbed Urdu grammar.
+Good prediction requires capturing real regularities about language, code, and
+facts described in language.
+
+So the capability is real - the model genuinely is useful. But the mechanism is
+pattern completion, not deliberate reasoning from first principles.
+
+
+THE FRAME THAT WILL SAVE YOU DEBUGGING TIME
+-------------------------------------------
+Wrong frame: "It's a knowledgeable assistant that looks things up and reasons
+              about my question."
+Right frame: "It's a very strong pattern-completer. My job is to construct a
+              context where the most plausible continuation is the answer I
+              want."
+
+Every technique in the rest of this module is an application of the right frame:
+
+  - Few-shot prompting (Lecture 12) works because showing two examples makes a
+    third example in the same format the most plausible continuation.
+  - Chain-of-thought (Lecture 13) works because text that reasons step by step
+    is more likely to be followed by a correct conclusion than text that jumps
+    straight to an answer.
+  - Hallucinations (Lecture 17) happen because a fluent, confident, WRONG answer
+    is often a more plausible continuation than "I don't know."
+
+That last point is worth sitting with. The model is not trying to be truthful.
+It is producing plausible text. Usually plausible and true overlap. Sometimes
+they don't, and nothing inside the model flags the difference.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+Open any chat interface (ChatGPT, Claude, or Google AI Studio) and send the
+exact same short creative prompt three times in three separate new chats -
+for example: "Write a one-sentence bedtime story about a lost robot."
+
+Students will see three different sentences. Ask the class: if this were a
+database lookup, why would the answer change? That question opens up the whole
+"ranked list + pick one" model, and sets up Lecture 04 on temperature.
+
+
+PAIRS WITH
+----------
+code_examples/01_openai_basic_completion.py
+code_examples/02_anthropic_basic_completion.py
+code_examples/03_gemini_basic_completion.py
+
+
+KEY TAKEAWAYS
+-------------
+1. An LLM predicts the next piece of text, repeatedly, until it stops. That
+   single loop explains almost all of its observable behaviour.
+2. It reads its own output as it goes, so early words in a response steer the
+   rest of it.
+3. Its abilities come from having absorbed patterns in an enormous amount of
+   text - the capability is real, but the mechanism is completion, not reasoning
+   from scratch.
+4. Nothing in the model checks whether the output is true. Fluent and correct
+   are separate properties that usually, but not always, coincide.
+5. Prompt engineering is just: arrange the context so that the answer you want
+   is the most plausible continuation.

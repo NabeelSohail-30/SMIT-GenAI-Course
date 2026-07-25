@@ -1,0 +1,245 @@
+================================================================================
+LECTURE 10 - COST AND PRICING MODELS
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 4
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+How LLM billing actually works, how to estimate the cost of a feature before you
+build it, and the handful of habits that separate an application that costs a
+few dollars a month from an identical-looking one that costs a few hundred.
+
+
+>>> INSTRUCTOR NOTE <<<
+-----------------------
+All specific prices in this lecture are illustrative round numbers chosen to
+make the arithmetic easy. They are NOT current rates. Open the live pricing
+pages (resources.txt) in class and redo one of these calculations with today's
+real figures. The METHOD is what students need to retain; the numbers will be
+wrong by the time they graduate.
+
+
+THE BILLING MODEL IN ONE LINE
+-----------------------------
+You are billed per token, and input tokens and output tokens are priced
+separately.
+
+Prices are quoted per million tokens. A typical quote looks like "$X per 1M
+input tokens, $Y per 1M output tokens." So:
+
+    cost of a request = (input tokens  / 1,000,000) * input price
+                      + (output tokens / 1,000,000) * output price
+
+That is the entire formula. Everything else in this lecture is consequences of
+it.
+
+There is no monthly subscription, no per-request fee, and no charge for having
+an account. You pay for text moved through the model, and nothing else. If you
+send nothing, you pay nothing.
+
+
+THE FOUR THINGS THAT SURPRISE PEOPLE
+------------------------------------
+  1. OUTPUT COSTS SEVERAL TIMES MORE THAN INPUT.
+     Typically 3x to 5x more per token, sometimes more. This is not arbitrary -
+     input tokens are processed in one parallel pass, while output tokens must
+     be generated one at a time (Lecture 06), which occupies expensive hardware
+     for longer.
+
+     The practical consequence is a habit: cap and constrain your outputs.
+     "Answer in one sentence" is not just a style preference, it is a cost
+     control. A verbose model that pads every answer with "Certainly! Here's
+     what I found..." is charging you for that politeness on every request.
+
+  2. YOU PAY FOR THE SYSTEM PROMPT ON EVERY SINGLE REQUEST.
+     The model is stateless (Lecture 05). Your 800-token system prompt is not
+     stored anywhere - it is resent and re-billed with every call. Across a
+     million requests, that is 800 million input tokens purchased purely to
+     restate the same instructions.
+
+     This is why concise system prompts matter financially, not just
+     aesthetically. It is also why prompt caching exists - see below.
+
+  3. CONVERSATION COST GROWS QUADRATICALLY, NOT LINEARLY.
+     This is the one that catches everyone, and it is the single most important
+     idea in this lecture. Because the full history is resent every turn
+     (Lecture 18), turn 10 pays for turns 1 through 9 all over again.
+
+     Turn 1 sends 1 turn's worth of text. Turn 2 sends 2. Turn 20 sends 20. A
+     20-turn conversation does not cost 20 units - it costs roughly 1+2+3+...+20
+     = 210 units. Ten times more than the naive estimate.
+
+     Students building chatbots must internalise this. It is the difference
+     between a demo that costs cents and a production app that costs hundreds.
+
+  4. MODEL TIERS DIFFER BY ORDERS OF MAGNITUDE, NOT PERCENTAGES.
+     Within a single provider, the flagship model is commonly 20x to 60x the
+     price of the small one. Not 20% more. Twenty times.
+
+     So the highest-leverage cost decision you will ever make is: does this
+     particular task actually need the big model? For classification, routing,
+     extraction, tagging and simple rewriting, it almost never does.
+
+
+A WORKED EXAMPLE - COSTING A FEATURE BEFORE BUILDING IT
+-------------------------------------------------------
+This is the exercise to do on the board with the class.
+
+Scenario: a customer support chatbot for a mid-sized online store.
+
+Assumptions (state them explicitly - that is part of the skill):
+    System prompt ......................... 500 tokens
+    Average user message .................. 100 tokens
+    Average bot reply ..................... 200 tokens
+    Average conversation length ........... 8 turns
+    Conversations per day ................. 500
+
+Illustrative pricing (NOT REAL - verify in class):
+    Small model:   $0.50 per 1M input,  $1.50 per 1M output
+    Flagship:     $10.00 per 1M input, $30.00 per 1M output
+
+Step 1 - tokens in ONE conversation.
+
+  Output is easy: 8 replies * 200 tokens = 1,600 output tokens.
+
+  Input is where the growth lives. On turn N you send the system prompt, plus
+  all previous user and assistant messages, plus the new message:
+
+      Turn 1: 500 + 100                         =   600
+      Turn 2: 500 + (100+200) + 100             =   900
+      Turn 3: 500 + 2*(100+200) + 100           = 1,200
+      ...each turn adds 300 more...
+      Turn 8: 500 + 7*(300) + 100               = 2,700
+
+      Total input = 600+900+1200+1500+1800+2100+2400+2700 = 13,200 tokens
+
+  Pause here and make the point: 13,200 input tokens for a conversation in which
+  the user only typed 800 tokens. Over 90% of what you paid to send was
+  re-transmitted history and a repeated system prompt.
+
+Step 2 - cost per conversation.
+
+  Small model:   (13,200/1M * $0.50) + (1,600/1M * $1.50)
+               =  $0.0066 + $0.0024  =  $0.0090   (~0.9 cents)
+
+  Flagship:      (13,200/1M * $10)   + (1,600/1M * $30)
+               =  $0.132  + $0.048   =  $0.180    (18 cents)
+
+Step 3 - monthly cost at 500 conversations/day (15,000/month).
+
+  Small model:   15,000 * $0.0090  =  $135/month
+  Flagship:      15,000 * $0.180   =  $2,700/month
+
+Twenty times the bill, for the same feature. Now the real engineering question
+is worth asking properly: is the flagship model measurably better AT THIS
+SPECIFIC TASK - answering routine store questions - by enough to justify $2,565
+a month? Sometimes yes. Usually no. But you cannot have that conversation with a
+client until you have done this arithmetic, and now you can.
+
+Step 4 - now optimise, and re-cost.
+
+  - Trim the system prompt from 500 to 250 tokens.
+  - Keep only the last 4 turns of history instead of all 8.
+  - Instruct the model to answer concisely, dropping average output to 120.
+  - Route simple questions to the small model and only escalate hard ones.
+
+Each of those is a small change. Together they routinely cut a bill by 60-80%.
+Have students recompute one of the four and see the effect for themselves.
+
+
+THE LEVERS, RANKED BY IMPACT
+----------------------------
+  1. USE A SMALLER MODEL WHERE IT SUFFICES. Biggest single lever, by far. Start
+     small and escalate only where you can demonstrate the small model failing.
+
+  2. SEND LESS HISTORY. Cap the number of turns you resend, or summarise older
+     turns into a short running summary. This directly attacks the quadratic
+     growth.
+
+  3. SHORTEN THE SYSTEM PROMPT. It is billed on every request forever. Ruthless
+     editing here pays compounding dividends.
+
+  4. CONSTRAIN OUTPUT LENGTH. Both by instruction ("answer in under 50 words")
+     and by the max-output-tokens parameter as a hard backstop against runaway
+     generations.
+
+  5. USE PROMPT CACHING. All three providers now offer some form of caching for
+     a large, repeated prefix (a long system prompt, a document you ask many
+     questions about). Cached input tokens are billed at a steep discount.
+     Mechanics and pricing differ per provider - check current docs. This is
+     largely a Week 5-6 concern, but students should know the term exists.
+
+  6. USE BATCH PROCESSING FOR NON-URGENT WORK. Providers typically offer a batch
+     mode at a significant discount in exchange for slower turnaround. If you
+     are classifying yesterday's emails overnight, there is no reason to pay
+     real-time prices.
+
+  7. CACHE AT THE APPLICATION LEVEL. If a hundred users ask the identical
+     question, you do not need a hundred API calls. An ordinary key-value cache
+     in front of the model is the cheapest optimisation in existence, because
+     the cheapest token is the one you never send.
+
+
+WHY YOU MUST TRACK USAGE FROM DAY ONE
+-------------------------------------
+Every API response includes a usage object reporting input and output token
+counts for that call. Log it. Always. From the very first version.
+
+Reasons this is not optional in a real application:
+  - Attribution. When the bill arrives, "which feature spent this?" must be an
+    answerable question. Without per-call logging it is not.
+  - Detecting runaway loops. A bug that retries in a loop can spend a
+    startling amount overnight. Usage logging is how you notice on day one
+    instead of at the end of the month.
+  - Per-user limits. If your product has free users, you need to know who is
+    consuming what in order to cap them.
+  - Pricing your own product. You cannot sensibly charge a customer until you
+    know your unit cost per request.
+
+Set a hard spending limit and email alerts in the provider console as well
+(Lecture 07). Application-level tracking tells you WHERE the money went;
+the provider-level limit stops a catastrophe while you are asleep. You need
+both.
+
+Your Week 4 project asks for basic usage/token tracking in the FastAPI service
+for exactly this reason, and there is a dedicated cost-monitoring topic later in
+the course. Treat this lecture as the groundwork for both.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+1. Open the three pricing pages live and note today's cheapest and flagship
+   prices for each provider on the board.
+
+2. Redo Step 2 of the worked example above with real current numbers. Doing the
+   arithmetic together, with real prices, is what makes it stick.
+
+3. Run any of the code examples that print the usage object (scripts 01, 10 and
+   17 all surface token counts) and connect the printed numbers to the pricing
+   page: "that request cost us this fraction of a cent."
+
+4. Show the usage dashboard in your own provider console. Seeing a real graph of
+   real spend, however small, makes this concrete in a way slides do not.
+
+
+PAIRS WITH
+----------
+code_examples/10_token_counting_demo.py
+code_examples/17_multi_turn_conversation_demo.py
+  (this one prints the growing payload each turn - the quadratic growth from
+   this lecture, made visible)
+
+
+KEY TAKEAWAYS
+-------------
+1. Cost = (input tokens x input price) + (output tokens x output price), quoted
+   per million tokens. Output is typically 3-5x the price of input.
+2. The system prompt is resent and re-billed on every single request, so its
+   length has a compounding cost.
+3. Multi-turn conversation cost grows quadratically because the whole history is
+   resent each turn - an 8-turn chat can send 10x the tokens the user typed.
+4. The flagship model can cost 20-60x the small one. Choosing the right model
+   size for the task is the single highest-leverage cost decision you will make.
+5. Log the usage object on every call from day one, and set a hard spending
+   limit in the provider console. You need both application-level attribution
+   and a provider-level safety net.

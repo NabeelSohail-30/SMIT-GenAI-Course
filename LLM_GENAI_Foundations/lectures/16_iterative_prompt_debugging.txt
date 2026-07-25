@@ -1,0 +1,317 @@
+================================================================================
+LECTURE 16 - ITERATIVE PROMPT DEBUGGING
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 5
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+That good prompts are debugged, not written; a repeatable process for improving
+one; and - by working through a real example iteration by iteration - what the
+thinking looks like at each step.
+
+The previous lecture catalogued failures. This one is about the PROCESS of
+fixing them, which is a skill in its own right.
+
+
+THE MINDSET SHIFT
+-----------------
+Students see a polished prompt in a tutorial and assume someone wrote it that
+way. Nobody does. That prompt is version nine. Versions one through eight were
+bad, and each one was bad in a specific way that motivated the next change.
+
+Prompting is closer to debugging than to writing. You form a hypothesis about
+why the output is wrong, change ONE thing, observe, and repeat. If you have ever
+bisected a bug or added print statements to narrow down a failure, you already
+have the instinct - it transfers directly.
+
+Two rules borrowed straight from debugging:
+
+  CHANGE ONE THING AT A TIME. If you rewrite five parts of a prompt at once and
+  the output improves, you have learned nothing about which change helped, and
+  you are carrying four changes you cannot justify. This is the single most
+  common mistake.
+
+  KEEP A TEST SET. Five to ten representative inputs, including the awkward
+  ones, with a note on what a good output looks like for each. Run every prompt
+  version against all of them. Without this you are optimising for whichever
+  example you happen to be looking at, and you will not notice when fixing one
+  case breaks another - which happens constantly.
+
+
+THE PROCESS
+-----------
+  1. RUN IT AND LOOK AT THE ACTUAL OUTPUT. Not your impression of it. Read it.
+  2. NAME THE DEFECT SPECIFICALLY. "It's bad" is not actionable. "It gave four
+     paragraphs when I need two sentences, and it invented a price" is two
+     separate, fixable defects.
+  3. FORM A HYPOTHESIS. Which failure from Lecture 15 is this? What in the
+     prompt permitted this output?
+  4. MAKE ONE CHANGE.
+  5. RE-RUN ON THE WHOLE TEST SET, several times per input. Model output varies
+     (Lecture 04) - one good run proves nothing. Lower the temperature while
+     debugging so you are studying the prompt rather than the sampling.
+  6. REPEAT UNTIL GOOD ENOUGH, then stop. There is no perfect prompt, and past a
+     point you are burning time for marginal gains.
+
+
+A REAL DEBUGGING SESSION - FOUR ITERATIONS
+==========================================
+
+THE TASK
+    An online bookshop wants to turn raw customer reviews into a short internal
+    quality note that the buying team reads each morning.
+
+THE TEST INPUT (one of several)
+    "Book arrived 3 days late and the cover was bent at the corner. Story itself
+     was great though, my daughter finished it in two days. Would order again
+     but please pack better."
+
+
+---- ITERATION 1: THE NAIVE FIRST ATTEMPT ----
+
+  PROMPT
+      "Summarise this review."
+
+  WHAT CAME BACK
+      "The customer received their book three days later than expected and noted
+       that the cover had a bent corner upon arrival. Despite these issues with
+       delivery and packaging, they were very positive about the book's content,
+       mentioning that their daughter enjoyed it so much she completed it within
+       two days. The customer indicated they would be willing to order again but
+       requested improved packaging for future orders."
+
+  DIAGNOSIS
+      It is a perfectly good summary and completely useless for the purpose. Two
+      specific defects:
+        - It is LONGER than the review. It restated everything in more words.
+        - It is undifferentiated prose. The buying team needs to know at a glance
+          what went wrong and how bad it is; here they have to read a paragraph
+          to find out.
+
+      Which Lecture 15 failure? Number 1 - vague instructions. "Summarise" left
+      length, format, audience and purpose entirely unspecified, so the model
+      produced the most generic possible interpretation: a neutral restatement
+      for a general reader.
+
+  WHAT I LEARNED
+      I never said who this is for or what decision it supports. That is my
+      omission, not the model's failure.
+
+
+---- ITERATION 2: ADD PURPOSE AND AUDIENCE ----
+
+  CHANGE MADE (one thing)
+      Specified the audience, the purpose and a length limit.
+
+  PROMPT
+      "Summarise this customer review for our book-buying team, who need to spot
+       quality and fulfilment problems quickly. Keep it under 30 words."
+
+  WHAT CAME BACK
+      "Late delivery (3 days) and damaged cover, but customer loved the book and
+       would reorder. Requests better packaging."
+
+  DIAGNOSIS
+      Genuinely much better. Right length, right focus, the operational
+      information is there. So why isn't this the final version?
+
+      Two problems appear only when I run it across my whole test set:
+        - Different reviews produce different structures. A review with one
+          complaint yields a single clause; one with three yields a
+          semicolon-heavy sentence. Nothing is parseable, and nothing lines up
+          when the team scans twenty of them in a column.
+        - There is no severity signal. A bent corner and a book with 40 missing
+          pages both come back as "damaged." The team cannot triage.
+
+      Which failure? Still number 1, but narrower. I fixed the audience
+      vagueness and exposed a format vagueness underneath it.
+
+  WHAT I LEARNED
+      Testing on ONE input hid this entirely. On one review, iteration 2 looks
+      finished. The inconsistency is only visible across a set. This is why the
+      test set is not optional.
+
+
+---- ITERATION 3: IMPOSE A STRUCTURE ----
+
+  CHANGE MADE (one thing)
+      Specified an exact output format with fixed fields.
+
+  PROMPT
+      "Summarise this customer review for our book-buying team.
+       Output exactly these four lines and nothing else:
+       Sentiment: [Positive / Mixed / Negative]
+       Severity: [Low / Medium / High]
+       Issues: [comma-separated, or 'None']
+       Note: [one sentence, max 15 words]"
+
+  WHAT CAME BACK
+      "Sentiment: Mixed
+       Severity: Medium
+       Issues: Late delivery, damaged cover
+       Note: Customer satisfied with content, requests improved packaging.
+
+       Let me know if you'd like me to analyse more reviews!"
+
+  DIAGNOSIS
+      The structure is exactly right. Two remaining defects, one obvious and one
+      subtle:
+
+        - THE TRAILING CHATTER. "Let me know if you'd like..." breaks the format.
+          A parser reading four lines gets a fifth. This is the classic
+          conversational-wrapper problem from Lecture 14.
+
+        - SEVERITY IS UNCALIBRATED. This is the important one. The model returned
+          "Medium," but on what scale? Running the test set, I find a review
+          complaining about a torn dust jacket also rated Medium, and a review
+          reporting a missing chapter ALSO rated Medium. The field is
+          structurally present and semantically meaningless. I gave three labels
+          and no definition of any of them, so the model is guessing at my
+          thresholds - and it has no way to know them.
+
+  WHAT I LEARNED
+      Getting the FORMAT right is the easy half. A well-formatted field with an
+      undefined meaning is worse than no field, because it looks trustworthy.
+
+      Also worth noting: iteration 3 introduced a new problem (trailing chatter)
+      that iteration 2 did not have. Iterations are not monotonic. This is
+      normal, and it is another reason to keep every version.
+
+
+---- ITERATION 4: CALIBRATE WITH EXAMPLES, SUPPRESS THE CHATTER ----
+
+  CHANGES MADE
+      Suppressed the conversational wrapper, and - the substantive change -
+      defined the severity scale by DEMONSTRATION rather than by definition
+      (few-shot, Lecture 12), because writing prose definitions of "Medium" was
+      producing more argument than clarity.
+
+  PROMPT
+      "You convert customer book reviews into internal quality notes for the
+       buying team.
+
+       Output ONLY the four lines below. No preamble, no closing remarks, no
+       markdown.
+
+       Sentiment: [Positive / Mixed / Negative]
+       Severity: [Low / Medium / High]
+       Issues: [comma-separated, or 'None']
+       Note: [one sentence, max 15 words]
+
+       Severity scale, by example:
+         Low    - cosmetic or minor: slightly bent corner, small delivery delay,
+                  scuffed dust jacket.
+         Medium - affects the customer's use but the order is usable: several
+                  days late, visible damage, wrong edition sent.
+         High   - order unusable or customer lost: missing pages, wrong book,
+                  never arrived, customer says they will not return.
+
+       Review:
+       <review>
+       {review_text}
+       </review>
+
+       Remember: four lines only, and use the severity scale above."
+
+  WHAT CAME BACK
+      "Sentiment: Mixed
+       Severity: Medium
+       Issues: Late delivery, damaged cover
+       Note: Content praised; customer will reorder if packaging improves."
+
+      And across the full test set, the torn dust jacket now comes back Low, and
+      the missing chapter comes back High. The field means something.
+
+  WHY EACH CHANGE WAS MADE - note that every one maps to a named failure:
+      - "Output ONLY... no preamble, no closing remarks" fixes the trailing
+        chatter directly. Explicit beats implied.
+      - The severity scale by example fixes the calibration. Showing three
+        graded examples communicates the thresholds in a way that no definition
+        of "Medium" could (Lecture 12).
+      - The <review> delimiters separate data from instructions, so a review
+        containing instruction-like text cannot hijack the format
+        (Lecture 15, failure 5).
+      - The closing "Remember: four lines only" repeats the critical constraint
+        at the END, the second most reliably attended position, guarding against
+        lost-in-the-middle as the prompt grows (Lecture 15, failure 3).
+
+  STOPPING HERE
+      Is this perfect? No. Occasional edge cases will still surprise it. But it
+      is consistent across the test set, parseable, and the severity field is
+      meaningful. That is good enough to ship, and the next improvement would
+      cost more effort than it returns. Knowing when to stop is part of the
+      skill.
+
+
+WHAT THE FOUR ITERATIONS TEACH
+------------------------------
+Look at the shape of the progression, because this shape recurs on almost every
+prompt you will ever debug:
+
+    1 -> 2   Fixed PURPOSE. Who is this for, what decision does it support?
+    2 -> 3   Fixed FORMAT. What exact structure does the consumer need?
+    3 -> 4   Fixed SEMANTICS. What do the fields actually MEAN?
+             ...plus mechanical cleanup of a problem iteration 3 introduced.
+
+Purpose, then format, then meaning. Working in that order is efficient, because
+each layer reveals the problems in the next. Trying to fix semantics before
+format is wasted effort.
+
+Notice also what never happened: at no point did the fix involve changing model,
+raising temperature, or adding "please" and "this is very important to my
+career." Each change was a specific response to a specific observed defect.
+
+
+PRACTICAL HABITS
+----------------
+  - Version your prompts in the repo, with a comment on what each change fixed.
+    Future you will want to know why that odd sentence is in there.
+  - Keep a small test set file with inputs and expected characteristics.
+  - Debug at temperature 0, then verify at your production temperature.
+  - Run each test input 3+ times. A single good run is not evidence.
+  - When output is nearly right but inconsistent, reach for few-shot examples
+    (Lecture 12). When it is wrong on multi-step problems, reach for
+    chain-of-thought (Lecture 13). When it must be machine-readable, reach for
+    structured output (Lecture 14). Match the tool to the defect.
+  - Ask the model to help debug itself. "Here is my prompt and the output I got.
+    I wanted X. What in my prompt led to this?" is often surprisingly effective.
+  - Know when the problem is NOT the prompt. If the model lacks the information
+    needed to answer, no amount of prompt engineering will conjure it - you need
+    to supply it (the next module). Recognising that boundary saves hours.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+Run code_examples/16_bad_prompt_vs_good_prompt_debugging.py, which runs all four
+iterations above against a live model and prints each output in sequence.
+
+Teach it as an unfolding process, not a finished result:
+  - Show iteration 1's output. Ask the class what is wrong with it BEFORE
+    revealing iteration 2. Let them name the defect.
+  - Do the same at each stage. Ask "what would you change next?" and then show
+    what the script does.
+  - At iteration 3, point specifically at the trailing chatter and note that the
+    fix made something worse. Students need to see that iterations are not
+    always monotonic.
+
+The class naming defects themselves is what builds the skill. Reading four
+prompts to them does not.
+
+
+PAIRS WITH
+----------
+code_examples/16_bad_prompt_vs_good_prompt_debugging.py
+
+
+KEY TAKEAWAYS
+-------------
+1. Good prompts are debugged, not written. Every polished prompt you have seen
+   is a late version of something that started badly.
+2. Change ONE thing per iteration and keep a test set of 5-10 inputs. Fixing one
+   case while silently breaking another is the failure mode a test set prevents.
+3. Name the defect specifically before changing anything - "it's bad" is not a
+   hypothesis.
+4. The usual repair order is purpose, then format, then semantics. Each layer
+   exposes problems in the next.
+5. Iterations are not always improvements; a change can introduce a new defect.
+   Keep old versions and re-test everything.

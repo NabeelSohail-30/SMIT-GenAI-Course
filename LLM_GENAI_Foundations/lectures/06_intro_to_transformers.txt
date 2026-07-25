@@ -1,0 +1,193 @@
+================================================================================
+LECTURE 06 - A GENTLE INTRODUCTION TO TRANSFORMERS
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 4
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+Roughly what architecture sits inside the models you are calling, what
+"attention" means in plain English, and why this design replaced everything that
+came before it. No equations, no matrices - just enough to understand the
+vocabulary you will keep meeting.
+
+
+WHY WE ARE COVERING THIS AT ALL
+-------------------------------
+Be honest with the class about the scope here. You do not need to understand
+transformer internals to build excellent LLM applications, in the same way you
+do not need to understand TCP congestion control to build a good web app.
+
+But two things make a shallow pass worthwhile:
+  - The vocabulary is unavoidable. "Attention", "transformer", "GPT", "encoder"
+    appear in every model card, docs page and blog post you will read.
+  - A couple of otherwise-baffling behaviours (why long contexts get expensive,
+    why generation is sequential, why order matters) become obvious once you
+    know the shape of the thing.
+
+We are going for an accurate mental model, not a working knowledge. If a student
+wants the real thing, point them to "The Illustrated Transformer" in
+resources.txt.
+
+
+WHAT CAME BEFORE, AND WHY IT WASN'T GOOD ENOUGH
+-----------------------------------------------
+Before 2017, the dominant approach to text was the recurrent neural network
+(RNN, and its better-behaved cousin the LSTM). An RNN reads text the way you
+read a book: one word at a time, left to right, carrying a running summary of
+everything so far in a fixed-size internal state.
+
+Two problems killed it:
+
+  1. IT FORGETS. Everything read so far is squeezed into one fixed-size summary.
+     By word 300, the influence of word 2 has been overwritten many times over.
+     Long-range connections - "the pronoun in this sentence refers to the person
+     named three paragraphs ago" - were extremely hard to maintain.
+
+  2. IT CANNOT BE PARALLELISED. Word 50 cannot be processed until word 49 is
+     done, because word 49 produces the state that word 50 needs. Modern GPUs
+     get their speed from doing thousands of things at once, and this design
+     structurally forbids that. You simply could not train an RNN on
+     internet-scale text in reasonable time.
+
+Both problems have the same root cause: information is forced through a
+sequential bottleneck.
+
+
+THE TRANSFORMER'S ANSWER: LOOK AT EVERYTHING AT ONCE
+----------------------------------------------------
+In 2017 a paper titled "Attention Is All You Need" proposed dropping recurrence
+entirely. Instead of reading one word at a time and remembering, the transformer
+puts the whole input in front of itself simultaneously and, for every word,
+directly looks at every other word to decide which ones matter.
+
+That mechanism is called ATTENTION, and it is the whole idea.
+
+Both of the RNN's problems dissolve:
+  - No forgetting over distance. Word 300 can look straight at word 2. They are
+    one hop apart, not 298 hops apart.
+  - Fully parallelisable during training. Every position's attention can be
+    computed at the same time, which is exactly what GPUs are built for.
+
+That second point is the real reason this architecture won. It did not just work
+better - it could be scaled. Everything we now call an LLM exists because this
+design let people usefully spend a data centre's worth of compute on training.
+
+
+WHAT "ATTENTION" ACTUALLY MEANS - THE PLAIN ENGLISH VERSION
+-----------------------------------------------------------
+Take the sentence:
+
+    "The trophy didn't fit in the suitcase because it was too big."
+
+What does "it" refer to - the trophy or the suitcase? You knew instantly. You
+resolved it by connecting "it" to "trophy", using "too big" as the deciding
+clue. Change one word to "too small" and the answer flips to "suitcase".
+
+Attention is the model doing that connection-making, mechanically and for every
+word at once. When the model processes "it", it assigns a weight to every other
+word in the sentence - a score for how relevant that word is to understanding
+this one. "Trophy" gets a high weight. "Because" gets a low one. The
+representation of "it" is then built mostly out of the words that scored high.
+
+Now scale that up:
+  - This happens for EVERY word, not just the ambiguous ones. Every word gets
+    re-described in terms of the words around it that matter to it.
+  - It happens through MULTIPLE ATTENTION HEADS in parallel. Different heads
+    learn to track different kinds of relationship - one might specialise in
+    grammatical subject-verb links, another in which adjective modifies which
+    noun, another in long-range topic consistency. Nobody programs these
+    specialisations; they emerge from training.
+  - It happens in MANY STACKED LAYERS. The output of one attention layer feeds
+    into the next. Early layers capture local, grammatical patterns; deeper
+    layers capture abstract, semantic ones. A large model may stack this
+    eighty or more times.
+
+That is genuinely the core of it. Words looking at other words, deciding what is
+relevant, repeatedly, in layers. Everything else in the architecture is
+supporting machinery.
+
+
+THE THREE PIECES OF SUPPORTING MACHINERY WORTH NAMING
+-----------------------------------------------------
+  POSITIONAL INFORMATION
+    Attention by itself has no idea about word order - it sees a bag of words
+    with relevance scores. But "the dog bit the man" and "the man bit the dog"
+    are different sentences. So position information is explicitly added to each
+    token before attention runs. Order is injected, not inherent.
+
+  FEED-FORWARD LAYERS
+    Between attention layers sit ordinary neural network layers that process
+    each position independently. Loosely: attention decides WHAT INFORMATION TO
+    GATHER, the feed-forward layers decide WHAT TO DO WITH IT. A large share of
+    a model's parameters - and arguably most of its stored factual knowledge -
+    lives here rather than in attention.
+
+  DECODER-ONLY DESIGN
+    The original 2017 paper had two halves: an encoder (reads the input) and a
+    decoder (writes the output), because it was built for translation. Modern
+    LLMs - the GPT, Claude and Gemini families - use the decoder half only.
+    That is what the "GPT" in the name refers to: Generative Pre-trained
+    Transformer. Practically, "decoder-only" means the model does one thing -
+    continue the text - which is exactly the next-token loop from Lecture 01.
+
+    You will also meet encoder-only models like BERT. Those are built to READ
+    and classify rather than to WRITE, which is why they show up as sentiment
+    classifiers (see code_examples/05) and, importantly, as embedding models -
+    the backbone of the retrieval module coming after this one.
+
+
+TWO PRACTICAL CONSEQUENCES YOU WILL FEEL
+----------------------------------------
+1. LONG CONTEXTS ARE DISPROPORTIONATELY EXPENSIVE.
+   If every token attends to every other token, then doubling the input length
+   roughly quadruples the attention work. That is why very long context windows
+   were an engineering milestone rather than a free upgrade, and part of why
+   long prompts feel slow. (Providers use various optimisations to soften this,
+   but the underlying pressure is real.)
+
+2. GENERATION IS STILL ONE TOKEN AT A TIME.
+   Training parallelises beautifully. Generation cannot: token 51 depends on
+   token 50 existing first. This is why a long answer takes longer to produce
+   than a short one, and it is the direct reason streaming (Lecture 09) is
+   worth implementing.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+Do the pronoun exercise as a class activity before showing any diagram. Write on
+the board:
+
+    "The trophy didn't fit in the suitcase because it was too big."
+    "The trophy didn't fit in the suitcase because it was too small."
+
+Ask what "it" refers to in each, and then - the important question - ask WHICH
+WORD they used to decide. They will say "big" / "small". Tell them they just
+performed attention manually. This lands much better than starting from the
+architecture diagram.
+
+Then open "The Illustrated Transformer" (link in resources.txt) and scroll
+through the attention-weight visualisations, which show exactly which words
+attend to which. Do not read the article in class - just show the pictures.
+
+
+PAIRS WITH
+----------
+code_examples/05_transformers_pipeline_intro.py
+(The library you will `pip install` is literally named `transformers` - a good
+moment to connect the name to this lecture.)
+
+
+KEY TAKEAWAYS
+-------------
+1. Older RNN models read text sequentially, forgot long-range detail, and could
+   not be parallelised - which capped how large they could get.
+2. A transformer looks at all tokens at once and, for each one, weighs how
+   relevant every other token is. That weighing is "attention".
+3. Attention runs through many heads in parallel and many stacked layers; the
+   specialisations that emerge are learned, not designed.
+4. Modern LLMs are decoder-only transformers - continuation machines, which is
+   exactly the next-token loop from Lecture 01. Encoder-only models like BERT
+   read and classify instead, and reappear as embedding models in the next
+   module.
+5. You do not need this to build applications, but it explains why long contexts
+   cost more and why generation is inherently sequential.

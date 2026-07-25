@@ -1,0 +1,210 @@
+================================================================================
+LECTURE 05 - INFERENCE VS TRAINING
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 4
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+The difference between training a model and using one, and - stated as plainly
+as possible - exactly which of those two things you will be doing in this
+course. This lecture exists to prevent a very common misconception before it
+takes root.
+
+
+THE COURSE BOUNDARY, STATED UP FRONT
+------------------------------------
+Read this paragraph out loud in class.
+
+    In this entire course, you will ONLY ever call pretrained models through an
+    API, or run an already-trained open-source model locally. You will NEVER
+    train a model. You will NEVER fine-tune a model. There is no training code
+    anywhere in this module, and none is coming later.
+
+This is not a gap in the curriculum. It is a deliberate scope decision, and it
+matches how the overwhelming majority of professional AI application work is
+actually done. The people building AI products at most companies are not
+training models. They are integrating them.
+
+Students arrive with the assumption that "learning AI" means "learning to train
+neural networks." For this course, unlearn that. What you are learning is a
+distinct and highly employable engineering discipline: building reliable
+software on top of models somebody else trained.
+
+
+THE TWO PHASES
+--------------
+Every LLM's life has exactly two phases, and they could hardly be more different.
+
+  PHASE 1 - TRAINING (already done, by the provider, before you ever showed up)
+
+    An organisation with an enormous budget feeds trillions of words of text
+    through a randomly-initialised model, over and over. Each pass, the model
+    predicts the next token, is measured against the actual next token, and its
+    billions of internal parameters are nudged slightly to reduce the error.
+    Repeat for weeks or months across thousands of specialised chips.
+
+    Then comes a second stage, usually called alignment or instruction tuning:
+    the raw text-predictor is further trained on examples of helpful
+    instruction-following and on human feedback about which responses are
+    better. This is what turns a raw autocomplete engine into something that
+    answers your question instead of continuing it.
+
+    Cost: millions of dollars. Time: weeks to months. Hardware: a data centre.
+    Output: a fixed set of weights.
+
+  PHASE 2 - INFERENCE (what you do, thousands of times a day)
+
+    Take the frozen weights. Feed in a prompt. Run the prediction loop. Get
+    text out.
+
+    The weights DO NOT CHANGE. Nothing you send is learned. Nothing you send
+    is remembered. The model that answers your 500th request is bit-for-bit
+    identical to the one that answered your first.
+
+    Cost: fractions of a cent. Time: seconds. Hardware: someone else's, over
+    HTTPS.
+
+The single most important sentence in this lecture: INFERENCE DOES NOT MODIFY
+THE MODEL.
+
+
+THE ANALOGY YOU ALREADY UNDERSTAND
+----------------------------------
+You have built a Flask app. Think about the difference between:
+
+    WRITING the application  - designing routes, writing logic, running tests,
+                               committing code. Slow, expensive in human time,
+                               done once (and then maintained).
+
+    RUNNING the application  - a request arrives, your handler executes, a
+                               response goes out. Fast, cheap, happens
+                               thousands of times.
+
+Training is writing the app. Inference is serving a request.
+
+And here is the part that makes the analogy click: when a user submits a form to
+your Flask app, your source code does not change. The app does not learn from
+that request. If you want different behaviour, a developer has to edit the code
+and redeploy. Identically - when you send a prompt to an LLM, the weights do not
+change, and only the provider can ship a new version.
+
+
+"BUT IT REMEMBERED WHAT I SAID EARLIER"
+---------------------------------------
+Students will push back with this, and they should. In a chat interface, the
+model clearly refers to things said ten messages ago. Isn't that learning?
+
+No. That is the context window (Lecture 03) doing its job. The full conversation
+is being resent with every request, so the earlier text is sitting right there
+in the prompt. It is not memory - it is repetition. Close the chat, open a new
+one, and every trace is gone. Lecture 18 dismantles this illusion in detail.
+
+The distinction in one line:
+    Learning   = the weights changed permanently.  Only happens in training.
+    Context    = the text was resent in the prompt. Happens on every request.
+
+
+WHAT ABOUT FINE-TUNING? (KNOW THE WORD, DON'T USE THE TECHNIQUE)
+----------------------------------------------------------------
+You will hear "fine-tuning" constantly, so you should know what it means even
+though you will not do it here.
+
+Fine-tuning takes an already-trained model and continues training it a little
+further on a few hundred or few thousand of your own examples. It genuinely does
+change the weights, producing a new private version of the model. It is used to
+lock in a very specific output format, a house writing style, or a narrow
+specialised task.
+
+It sits between the two phases: much cheaper than training from scratch, much
+more expensive and slower than just writing a better prompt.
+
+Why we are not doing it:
+  - It requires a curated dataset of hundreds or thousands of high-quality
+    examples. Producing that dataset is most of the work, and it is tedious.
+  - It costs money and takes time on every iteration, so the feedback loop is
+    hours instead of seconds.
+  - You now own a model version that has to be re-created every time the base
+    model is upgraded.
+  - Most importantly: in practice, the vast majority of problems that people
+    reach for fine-tuning to solve are better solved by a better prompt
+    (Lectures 11-16), by few-shot examples (Lecture 12), or by giving the model
+    the right documents at inference time (the RAG module that follows this one).
+
+The professional instinct to build in this class is: exhaust prompting and
+retrieval FIRST. Fine-tuning is a specialised optimisation, not a starting move.
+
+
+WHAT ABOUT THE OPEN-SOURCE MODEL WE RUN LOCALLY?
+------------------------------------------------
+In code_examples/04 and 05 you will download an open-source model and run it on
+your own laptop with the `transformers` library. Be clear with students about
+what is and is not happening there:
+
+    You are DOWNLOADING weights that somebody else already trained, and running
+    inference on your own CPU instead of on a provider's server.
+
+That is still inference. Same phase, different hardware. Nothing is being
+trained. The reason we do it is to make the concept of "frozen weights" tangible
+- students can literally see the multi-hundred-megabyte file of numbers land on
+disk, and then watch those exact numbers produce text.
+
+
+A WORKED EXAMPLE - THE QUESTION YOU WILL BE ASKED
+-------------------------------------------------
+A student builds a support bot for a shop. They tell it: "Our return policy is
+14 days." It answers a customer correctly. Delighted, they ask: "So now the
+model knows our return policy permanently, right? Do I still need to send that
+line every time?"
+
+Answer: yes, you still need to send it every time. That fact lived in the
+context window for exactly one request. The model's weights were untouched. The
+next request starts from a completely blank slate.
+
+So how do real applications handle this?
+  - Put stable rules and policies in the SYSTEM prompt, sent on every request
+    (Lecture 11).
+  - Keep conversational continuity by resending the message history
+    (Lecture 18).
+  - For a large or frequently-changing knowledge base, store it externally and
+    look up only the relevant pieces at request time - retrieval, the subject of
+    the next module.
+
+Notice that all three answers are "send the right text at inference time."
+None of them is "train the model." That is the shape of essentially all
+professional LLM application work, and it is what this course teaches.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+The cleanest demonstration takes thirty seconds. Open any chat interface and
+tell it a made-up fact about yourself - "My favourite colour is teal." Confirm
+it acknowledges. Then open a brand new chat in the same browser and ask "What is
+my favourite colour?"
+
+It has no idea. Same model, same account, same minute. Nothing was learned. The
+first conversation existed only as text in one request's context window.
+
+If time allows, also run code_examples/04_huggingface_opensource_inference.py
+and let students watch the model weights download. Point at the progress bar and
+say: "that file IS the model. Training created it. We are only reading it."
+
+
+PAIRS WITH
+----------
+code_examples/04_huggingface_opensource_inference.py
+code_examples/05_transformers_pipeline_intro.py
+
+
+KEY TAKEAWAYS
+-------------
+1. Training builds the weights - costly, slow, done once by the provider.
+   Inference uses the frozen weights - cheap, fast, done on every request.
+2. IN THIS COURSE YOU ONLY DO INFERENCE. No training, no fine-tuning, no
+   training code anywhere in the material. That is a deliberate scope choice,
+   not an omission.
+3. Inference never modifies the model. Nothing you send is learned or
+   remembered between requests.
+4. Apparent "memory" in a chat is the conversation being resent as context, not
+   the model learning.
+5. Fine-tuning is a real technique worth knowing by name, but better prompting
+   and better retrieval solve most of the problems people reach for it to fix.

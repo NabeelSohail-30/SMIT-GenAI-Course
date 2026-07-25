@@ -1,0 +1,257 @@
+================================================================================
+LECTURE 18 - MULTI-TURN CONVERSATIONS AND STATE
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 6
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+That the model has no memory whatsoever between API calls, that "conversation"
+is an illusion your code creates by resending everything each time, and the two
+concrete consequences of that: cost that grows quadratically, and an inevitable
+collision with the context window.
+
+This lecture closes the module by tying Lectures 03, 05 and 10 together into one
+practical problem you will have to solve in your project.
+
+
+THE CLAIM
+---------
+Every API call to an LLM is completely independent. The model retains nothing
+between calls. Call number 500 has exactly as much knowledge of call 499 as it
+does of a request made by a stranger on another continent: none.
+
+This follows directly from Lecture 05 - inference does not modify the model. The
+weights are frozen. There is nowhere for a memory to be written.
+
+If you have built a REST API, you already have the right mental model. HTTP is
+stateless. Each request arrives with no knowledge of the last one. If you want a
+logged-in user to stay logged in, YOU carry state - in a session, a cookie, a
+token. The server does not remember; the client re-presents.
+
+LLM APIs are stateless in exactly the same way, and the solution is exactly the
+same: the client re-presents the state on every request.
+
+
+SO HOW DOES CHATGPT REMEMBER MY NAME?
+-------------------------------------
+It does not. The application in front of the model does.
+
+When you type your third message in a chat interface, the application does not
+send just that message. It sends:
+
+    [system prompt]
+    [your message 1]
+    [the model's reply 1]
+    [your message 2]
+    [the model's reply 2]
+    [your message 3]
+
+The model reads that entire transcript fresh, as though seeing it for the first
+time - because it is - and continues it. Your name appears in message 1, which
+is sitting right there in the context window. The model is not recalling; it is
+reading.
+
+Say the crucial line plainly in class:
+
+    CONVERSATION IS NOT A FEATURE OF THE MODEL.
+    IT IS A LOOP IN YOUR CODE THAT KEEPS A LIST AND RESENDS IT.
+
+That list is an ordinary Python list of dictionaries. Nothing exotic. You append
+the user's message, send the whole list, get a reply, append the reply, and wait
+for the next input. That is the entire mechanism, and it is why
+code_examples/17 is a short script.
+
+One caveat for honesty: some providers now offer server-side conversation
+storage or persistent-memory features, where the platform keeps the history for
+you and you send an identifier. That is a convenience layer built on top of the
+same mechanism - the history is still assembled and sent to the model on every
+call, just by their infrastructure rather than yours. The underlying model is
+still stateless.
+
+
+THE ANALOGY
+-----------
+Recall the consultant at the desk from Lecture 03. Extend it.
+
+The consultant is brilliant but has complete amnesia between meetings. Every
+meeting starts with them knowing nothing about you.
+
+So your procedure is: before each meeting, you place a transcript of every
+previous meeting on the desk. They read it in seconds and respond as though they
+remember everything.
+
+The illusion is perfect - from your side. But notice what it implies:
+  - You must bring the transcript. If you forget, they have no idea who you are.
+  - The transcript gets longer every meeting.
+  - You are paying, per page, to have them re-read everything, every time.
+  - Eventually the transcript will not fit on the desk.
+
+Those last two are the whole second half of this lecture.
+
+
+CONSEQUENCE 1 - COST GROWS QUADRATICALLY
+----------------------------------------
+This is the arithmetic from Lecture 10, and it deserves to be seen again from
+the conversation side.
+
+Suppose each user message and each assistant reply is about 100 tokens, and your
+system prompt is 200 tokens.
+
+    Turn 1  - you send: system + msg1                       =   300 tokens
+    Turn 2  - you send: system + msg1 + reply1 + msg2       =   500 tokens
+    Turn 3  - you send: system + ... + msg3                 =   700 tokens
+    Turn 4  -                                               =   900 tokens
+    ...
+    Turn 10 -                                               = 2,100 tokens
+    Turn 20 -                                               = 4,100 tokens
+
+Total input tokens across a 20-turn conversation: about 44,000 - to support a
+conversation in which the user typed only 2,000 tokens.
+
+The per-turn cost grows LINEARLY, so the cumulative cost grows QUADRATICALLY.
+Double the conversation length and you roughly quadruple the bill.
+
+Two practical implications students should carry away:
+  - Long conversations are disproportionately expensive. Your most engaged users
+    cost far more than your average ones, and not in proportion to their
+    engagement.
+  - Turn 20 is also SLOWER than turn 1, because the model must process 4,100
+    input tokens rather than 300 before it produces anything. Latency creeps up
+    over a session, which users notice as the app "getting sluggish."
+
+
+CONSEQUENCE 2 - YOU WILL HIT THE CONTEXT WINDOW
+-----------------------------------------------
+The history grows without bound. The context window does not (Lecture 03).
+Every long-running conversation eventually collides with the limit. This is not
+an edge case to handle someday - it is a certainty for any chat application that
+succeeds.
+
+And recall the three ways overflow shows up:
+  - A hard API error, which is the good outcome because it is loud.
+  - Silent truncation by a framework, which is the dangerous one.
+  - A response cut off mid-sentence, because input ate the space output needed.
+
+This is the actual mechanism behind "the model forgot what I told it earlier"
+from Lecture 03. Nothing was forgotten. The instruction was dropped from the
+request to make room.
+
+
+THE STRATEGIES FOR MANAGING HISTORY
+-----------------------------------
+You must choose one. Doing nothing is choosing the first failure by default.
+
+  1. SLIDING WINDOW - keep the last N turns, drop older ones.
+     Simple, predictable, bounded cost. This is the right default for most
+     applications.
+     Trade-off: information genuinely falls off the back. The user's name,
+     mentioned in turn 1, is gone by turn 30.
+     CRITICAL: always keep the system prompt pinned. Dropping it is the classic
+     bug that produces sudden personality changes mid-conversation.
+
+  2. SUMMARISATION - when the history grows past a threshold, make a separate
+     LLM call to summarise the older turns into a short paragraph, and replace
+     them with it.
+     Keeps the gist of the whole conversation within a bounded budget.
+     Trade-offs: costs an extra API call, and details are lost - summaries are
+     lossy by definition, and the specific detail the user asks about later is
+     often exactly what got compressed away.
+
+  3. HYBRID - a running summary of old turns, PLUS the last few turns verbatim.
+     The most common production pattern, because recent turns are where
+     conversational nuance lives and older turns only need their gist.
+
+  4. TOKEN-BUDGET TRIMMING - rather than counting turns, count tokens
+     (Lecture 02) and trim until the history fits a budget you set. More precise
+     than counting turns, since turn lengths vary wildly. Do this BEFORE
+     sending, not after an error.
+
+  5. RETRIEVAL OVER HISTORY - store every turn externally, and at each new turn
+     fetch only the handful of past turns relevant to what was just asked.
+     This is the most sophisticated option, and note what it is: RAG applied to
+     conversation history. Another thread leading directly into the next module.
+
+Whichever you pick, always reserve headroom for the response. Fill the window to
+99% with input and the model has no room to answer.
+
+
+A WORKED EXAMPLE
+----------------
+A student builds a study-help chatbot and tests it with five-message
+conversations. Everything works. They ship it.
+
+A week later, two bug reports:
+
+  "After a while it forgets my name and starts calling me 'the user'."
+      Sliding-window truncation dropped turn 1, where the name was given. Fix:
+      extract durable facts (name, preferences, current topic) into a structured
+      state object and inject them into the SYSTEM prompt, which is never
+      trimmed. Do not rely on raw history to carry things that must persist.
+
+  "Long study sessions just stop working and show an error."
+      Context window overflow. Fix: implement token-budget trimming with
+      headroom reserved for the reply.
+
+And a third problem the student discovers themselves, in the billing dashboard:
+their small user base cost four times the estimate. Because the estimate was
+built on "average conversation is 10 turns x 300 tokens = 3,000 tokens", when
+the real figure is the quadratic sum, closer to 16,500.
+
+All three problems have the same root cause, and all three are predictable from
+this lecture. That is why it closes the module - your Week 4 project has a chat
+component, and every one of these will show up in it.
+
+
+A NOTE ON WHAT "MEMORY" MEANS IN PRODUCTS
+-----------------------------------------
+Students will ask about assistants that remember things across separate
+conversations, weeks apart. That is not model memory either. It is an
+application storing facts in a database and injecting the relevant ones into the
+system prompt on future requests.
+
+The pattern generalises. Every "memory" feature you will ever build is:
+    write facts to storage  ->  retrieve relevant ones  ->  put them in context.
+
+There is no fourth option, because the model cannot be changed at inference
+time. Once students see that clearly, features that seemed magical become
+ordinary engineering - which is exactly the note to end this module on.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+1. Run code_examples/17_multi_turn_conversation_demo.py. It holds a several-turn
+   conversation and, crucially, PRINTS THE ENTIRE PAYLOAD sent on every call.
+   Students watch the message list grow from one entry to nine. Point at the
+   growing token count printed alongside it and connect it to the quadratic
+   arithmetic above.
+
+2. Then do the negative demo, which takes twenty seconds and is the most
+   memorable part: comment out the line that appends to the history, so each
+   call sends only the newest message. Tell the model your name in turn 1 and
+   ask for it in turn 3. It has no idea. That single experiment proves the
+   entire lecture.
+
+3. Optional: in a chat interface, hold a long conversation and watch an early
+   instruction gradually stop being honoured. Harder to stage reliably, but very
+   convincing when it works.
+
+
+PAIRS WITH
+----------
+code_examples/17_multi_turn_conversation_demo.py
+
+
+KEY TAKEAWAYS
+-------------
+1. The model is completely stateless. Nothing is retained between API calls -
+   this follows directly from the weights being frozen at inference.
+2. Conversation is an illusion produced by your code appending to a message list
+   and resending the whole thing every turn. It is a list, not a feature.
+3. Because the whole history is resent, cumulative cost grows quadratically with
+   conversation length, and each turn is slower than the last.
+4. Unbounded history will eventually hit the context window from Lecture 03.
+   Choose a strategy - sliding window, summarisation, hybrid, or token-budget
+   trimming - and always pin the system prompt and reserve headroom for the
+   reply.
+5. Every "memory" feature in every product is: store facts, retrieve the
+   relevant ones, inject them into the context. There is no other mechanism.

@@ -1,0 +1,229 @@
+================================================================================
+LECTURE 07 - GETTING YOUR API KEYS (AND NOT LEAKING THEM)
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 4
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+How to obtain API keys from OpenAI, Anthropic and Google, how to store them
+safely with a .env file, and why committing a key to GitHub is a mistake that
+costs real money to real people every single week.
+
+This is the most operationally important lecture in the module. Nothing else
+works until keys are set up, and one careless commit can drain a student's
+balance.
+
+
+WHAT AN API KEY IS
+------------------
+An API key is a long secret string that identifies your account to the provider.
+Every request you send carries it. The provider uses it to answer two questions:
+"is this a real account?" and "who do I bill for this?"
+
+The mental model that matters: AN API KEY IS A CREDIT CARD NUMBER. It is not a
+username. It is not a project identifier. Anyone holding it can spend your money
+without limit until you revoke it. Treat it with exactly the caution you would
+give your bank details.
+
+Two other properties to point out:
+  - Most providers show you the key ONCE, at creation. Copy it immediately. If
+    you lose it, you do not recover it - you delete it and generate a new one.
+  - Keys can always be revoked. If one leaks, revoking it takes ten seconds and
+    is always the correct first move. Do that before anything else.
+
+
+BEFORE YOU START - BILLING REALITY CHECK
+----------------------------------------
+Set expectations honestly with the class, because "free" is not quite true
+anywhere and students will be frustrated if surprised.
+
+  - Google AI Studio (Gemini) has a genuinely usable free tier with generous
+    rate limits for learning. This is the recommended starting point for any
+    student who cannot pay. Every exercise in this module can be adapted to
+    Gemini.
+  - OpenAI requires a prepaid balance. A minimum top-up (typically a few
+    dollars) is enough to run every script in this module many times over.
+  - Anthropic likewise requires a prepaid balance, with a small minimum.
+
+Guidance for a class where not everyone can pay: have students set up Gemini
+first so nobody is blocked, and pair up so that at least one machine per pair
+can run the OpenAI and Anthropic examples. The point of scripts 01-03 and 06 is
+comparison, and a comparison can be run once on a shared screen.
+
+Also, before anything else: SET A SPENDING LIMIT on any account that has a card
+attached. Every provider offers usage limits and email alerts in the billing
+section. Do this in class, together, as a step - not as an afterthought.
+
+
+PART 1 - OPENAI
+---------------
+  1. Go to platform.openai.com and sign up or log in.
+     Note: platform.openai.com is the DEVELOPER console. chat.openai.com is the
+     consumer chat product. They are separate, and a ChatGPT Plus subscription
+     does NOT include API credit. Students confuse these two constantly.
+  2. Complete phone verification if prompted.
+  3. Go to Settings -> Billing and add a payment method, then buy a small credit
+     balance. API access will not work with a zero balance.
+  4. While you are in Billing, set a monthly usage limit and a notification
+     threshold. Do it now.
+  5. Go to the API keys section (Dashboard -> API keys).
+  6. Click "Create new secret key". Give it a descriptive name such as
+     "smit-genai-course-laptop" - naming keys per machine or per project is what
+     lets you revoke exactly one thing later without breaking everything else.
+  7. Copy the key immediately. It begins with "sk-" and it will never be shown
+     again.
+  8. Paste it into your .env file as OPENAI_API_KEY.
+
+  If your organisation has multiple projects, note that keys can be scoped to a
+  single project - useful, and worth mentioning, but not required for this
+  course.
+
+
+PART 2 - ANTHROPIC (CLAUDE)
+---------------------------
+  1. Go to console.anthropic.com and sign up or log in.
+     Same distinction as above: console.anthropic.com is the developer console;
+     claude.ai is the consumer chat product. A Claude Pro subscription does not
+     give you API credit.
+  2. Complete phone verification if prompted.
+  3. Go to Billing (or Plans) and purchase a small amount of credit.
+  4. Set a spending limit while you are there.
+  5. Go to Settings -> API Keys.
+  6. Click "Create Key", name it descriptively, and copy it. It begins with
+     "sk-ant-".
+  7. Paste it into your .env file as ANTHROPIC_API_KEY.
+
+
+PART 3 - GOOGLE AI STUDIO (GEMINI)
+----------------------------------
+  1. Go to aistudio.google.com and sign in with a Google account.
+  2. Click "Get API key" (it is in the left sidebar).
+  3. Click "Create API key". You may be asked to select or create a Google Cloud
+     project - either is fine for this course.
+  4. Copy the key.
+  5. Paste it into your .env file as GOOGLE_API_KEY.
+
+  Two things worth telling students:
+  - There is no card required for the free tier, which is why this is the
+    fallback that unblocks everyone.
+  - The free tier has real rate limits (requests per minute). If a script fails
+    with a 429, that is usually not a bug - wait a moment and retry. Our example
+    scripts print a readable message for exactly this case.
+  - Google AI Studio also gives you a browser playground with a temperature
+    slider, which is the live demo used in Lecture 04.
+
+
+THE SECURITY PART - READ THIS TWICE
+-----------------------------------
+Every week, automated bots scan newly-pushed public GitHub commits looking for
+strings that match known API key formats. They find them within MINUTES. The key
+is then used - often to resell access - and the bill lands on the account owner.
+
+This is not a hypothetical. It happens to beginners constantly, and it will
+happen to someone in this class if this section is skipped.
+
+  NEVER DO THIS
+    - Write the key directly in a .py file, even "just for testing" - the test
+      file is exactly what gets committed by an absent-minded `git add .`
+    - Paste a key into a Jupyter notebook cell. Notebooks store outputs and get
+      committed with them.
+    - Put a key in a frontend/JavaScript file. Anything the browser downloads is
+      public by definition. There is no such thing as hiding a key in
+      client-side code.
+    - Paste a key into a screenshot, a slide, a WhatsApp group, or a Stack
+      Overflow question.
+    - Assume that deleting a key from a file fixes it after committing. It does
+      not - git history keeps it. Revoke the key.
+
+  ALWAYS DO THIS
+    - Keep keys in a .env file at the project root.
+    - Ensure .env is listed in .gitignore BEFORE your first commit. Verify it,
+      do not assume it.
+    - Commit a .env.example with empty placeholder values so collaborators know
+      which variables are needed without ever seeing a real value.
+    - Load keys at runtime from environment variables.
+    - Give each machine and each project its own key, so revoking one is
+      surgical.
+    - Rotate keys periodically, and immediately on any suspicion of exposure.
+
+
+THE .ENV PATTERN
+----------------
+You already met this in the Flask module, so this is a refresher rather than
+something new. The pattern has three parts:
+
+  1. A file named exactly `.env` in your project root, containing lines of the
+     form NAME=value, one per line, no quotes needed, no spaces around the `=`.
+     This file is real, it is secret, and it is never committed.
+
+  2. An entry for `.env` in `.gitignore`, so git refuses to track it. This
+     repository already has that entry - but on your own future projects, check
+     it yourself before the first commit.
+
+  3. The `python-dotenv` library, which reads that file at startup and loads its
+     contents into the process environment, where your code reads them by name.
+
+Every script in code_examples/ follows this pattern identically, and every one
+of them exits with a clear message if the key it needs is missing. Copy
+`.env.example` to `.env` and fill in your values before running anything.
+
+Note that environment variables are not encryption. Anyone with access to your
+machine or your server can read them. What the pattern buys you is a clean
+separation between code (shared, committed, public) and configuration (secret,
+local, never committed) - which is what actually stops accidental leaks.
+
+
+IF YOU LEAK A KEY - THE RECOVERY PROCEDURE
+------------------------------------------
+Do these in order, without hesitating and without trying to clean up git first:
+
+  1. REVOKE THE KEY. Go to the provider console and delete it. This is the only
+     step that actually stops the bleeding. Everything else is cleanup.
+  2. Create a replacement key and update your local .env.
+  3. Check your usage dashboard for unexpected spend and contact provider
+     support if you see any.
+  4. Only now deal with git history. Removing the file in a new commit is NOT
+     enough - the old commit still contains the key and remains retrievable.
+     Rewriting published history is messy; if the repository is small and new,
+     the pragmatic answer is often to delete the repo and push a clean one.
+
+The reason step 1 comes first is that a revoked key in public git history is
+harmless. An active key removed from the working tree is still a live liability.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+Walk through the full setup on the projector for at least one provider,
+end to end:
+
+  1. Create the key in the console (blur or use a throwaway key on screen).
+  2. Show `.gitignore` and point at the `.env` line.
+  3. Create `.env` from `.env.example` and paste the key in.
+  4. Run `git status` and show that `.env` does NOT appear as an untracked file.
+     This step is the one that makes .gitignore feel real rather than magical.
+  5. Run code_examples/01_openai_basic_completion.py and get a live response.
+  6. As a finale, deliberately break it: rename the variable in .env, re-run,
+     and show the friendly "key not found" error. Students should recognise that
+     message later when it is their own mistake.
+
+
+PAIRS WITH
+----------
+code_examples/.env.example
+code_examples/01_openai_basic_completion.py
+code_examples/02_anthropic_basic_completion.py
+code_examples/03_gemini_basic_completion.py
+
+
+KEY TAKEAWAYS
+-------------
+1. An API key is a credit card number, not a username. Anyone who holds it can
+   spend your money.
+2. Developer consoles (platform.openai.com, console.anthropic.com,
+   aistudio.google.com) are separate from the consumer chat products - a chat
+   subscription gives you no API credit.
+3. Set a spending limit on every account with a card attached, on day one.
+4. Keys live in `.env`, `.env` lives in `.gitignore`, and `.env.example` is what
+   you commit. Verify with `git status` before your first push.
+5. If a key leaks: revoke it FIRST, then clean up. A revoked key in git history
+   is harmless; a live key anywhere public is not.

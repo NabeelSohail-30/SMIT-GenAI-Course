@@ -1,0 +1,202 @@
+================================================================================
+LECTURE 04 - TEMPERATURE AND TOP_P
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 4
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+What temperature and top_p actually do to the model's output, which value to
+reach for on a real task, and why you should change one of them and not both.
+No mathematics in this lecture - only practical effect.
+
+
+WHERE THESE KNOBS PLUG IN
+-------------------------
+Recall the generation loop from Lecture 01. At every single step the model
+produces a ranked list of candidate next tokens with probabilities attached:
+
+    "Islamabad"  ...  87%
+    "located"    ...   6%
+    "a"          ...   3%
+    "Karachi"    ...   2%
+    ... a long tail of thousands of other options ...
+
+Then something has to PICK one. Temperature and top_p are the two settings that
+control that picking. They do not change what the model knows, how smart it is,
+or how long the answer is. They only change how adventurous the selection is.
+
+
+TEMPERATURE - THE ADVENTUROUSNESS DIAL
+--------------------------------------
+Temperature is usually a number from 0 to 2 (check your provider - the accepted
+range and default differ, and some newer reasoning models ignore it entirely).
+
+  TEMPERATURE 0 (or very near 0)
+    Always take the highest-ranked option. The output becomes essentially
+    deterministic - send the same prompt twice, get the same answer twice.
+    Focused, predictable, and prone to being a bit flat and repetitive.
+
+  TEMPERATURE ~0.7 (a typical default)
+    Usually take a high-ranked option, but occasionally take a slightly less
+    likely one. Natural, varied writing. Same prompt twice gives two different
+    but equally reasonable answers.
+
+  TEMPERATURE 1.5+
+    Low-probability options become genuinely competitive with high-probability
+    ones. Output gets surprising, then strange, then incoherent. At the top of
+    the range the model will happily wander off mid-sentence into another topic
+    or another language.
+
+A useful mental image: temperature flattens or sharpens the ranked list. Low
+temperature sharpens it until the top candidate dominates everything. High
+temperature flattens it until unlikely candidates get a real chance.
+
+IMPORTANT CAVEAT on temperature 0: "deterministic" means the SELECTION rule is
+deterministic. In practice, provider APIs at temperature 0 are still not
+bit-for-bit reproducible - batching and floating-point ordering on their
+hardware introduce small variations. Expect "almost always identical," not "a
+guaranteed hash match." Never build a test suite that asserts exact string
+equality on model output.
+
+
+TOP_P - THE SHORTLIST DIAL
+--------------------------
+top_p (also called nucleus sampling) takes a different approach. Instead of
+reweighting the whole list, it truncates it.
+
+Go down the ranked candidates, adding up their probabilities, and stop as soon
+as the running total reaches p. Everything below that cut is discarded outright.
+Then pick from the survivors.
+
+  top_p = 1.0   Every candidate is eligible. No filtering. (Default.)
+  top_p = 0.9   Keep only the most likely candidates that together account for
+                90% of the probability. The long tail of weird options is
+                deleted before selection happens.
+  top_p = 0.1   Only the very top handful of candidates survive. Highly focused.
+
+The elegant thing about top_p is that the shortlist size adapts automatically.
+When the model is confident ("The capital of Pakistan is" -> Islamabad at 87%),
+the shortlist is tiny. When the model is genuinely uncertain, dozens of
+candidates share the probability and the shortlist is large. It cuts off the
+nonsense tail without forcing false confidence.
+
+
+CHANGE ONE, NOT BOTH
+--------------------
+Every major provider says the same thing in their docs, and it is good advice:
+alter temperature OR top_p, not both. They interact in ways that are hard to
+reason about, and you will not be able to tell which knob caused what.
+
+Practical guidance: leave top_p at its default and use temperature. It is the
+more intuitive of the two and it is what almost all documentation, tutorials and
+your future colleagues will be talking about. Reach for top_p when temperature
+alone is giving you output that is either too rigid or occasionally derailing,
+and you want to cut off the bad tail specifically.
+
+
+WHAT TO USE FOR REAL TASKS
+--------------------------
+This table is the practical payload of the lecture. Treat it as a starting
+point, then tune on your own task.
+
+  TASK                                  START AT   WHY
+  ------------------------------------  ---------  ---------------------------
+  Code generation                       0 - 0.2    You want the conventional,
+                                                   idiomatic solution. Creative
+                                                   code is a synonym for buggy
+                                                   code.
+  Data extraction / classification /    0          You need the same input to
+  parsing text into JSON                           give the same label every
+                                                   time. Non-negotiable.
+  Factual Q&A over a document           0 - 0.3    Stick close to the source.
+                                                   Higher values invite
+                                                   embellishment.
+  Summarisation                         0.2 - 0.5  Mostly faithful, with just
+                                                   enough freedom to phrase it
+                                                   readably.
+  Customer support chatbot              0.3 - 0.7  Sound human, stay on script.
+  General conversation / assistant      0.7        The usual default for a
+                                                   reason.
+  Marketing copy, taglines, names       0.8 - 1.0  You WANT variety. Generate
+                                                   ten and pick the best.
+  Brainstorming, fiction, poetry        0.9 - 1.2  Surprise is the product.
+  Above ~1.3                            (rarely)   Mostly a novelty. Expect
+                                                   incoherence.
+
+A rule of thumb that generalises well: if a human reviewer would call two
+different outputs "both correct," a higher temperature is fine. If one of them
+would be WRONG, go to 0.
+
+
+A WORKED EXAMPLE
+----------------
+Prompt: "Write a product name for a mobile app that reminds people to drink
+water."
+
+At temperature 0, run it five times. You will get the same name five times -
+something safe and predictable like "HydrateMe". Correct, unremarkable, and
+almost certainly already taken on the app store.
+
+At temperature 1.0, run it five times. You get five different names, ranging
+from good to strange - perhaps "Sip", "AquaNudge", "Thirsty Thoughts",
+"WaterWatch", "Drop by Drop". Two are usable, two are mediocre, one is bad. That
+hit rate is exactly what you want from a brainstorming tool. Generate many, let
+a human pick.
+
+Now flip the task. Prompt: "Extract the invoice number from this email and
+return it as JSON."
+
+At temperature 0, you get the same field name and the same format every single
+time, and your `json.loads` call downstream never surprises you.
+
+At temperature 1.0, most runs are fine, but occasionally the model decides to
+name the key "invoice_no" instead of "invoice_number", or wraps the JSON in a
+friendly sentence. Your parser crashes at 3am. There is no upside to the
+variation here - only risk. This is why extraction tasks are always temperature
+0.
+
+Same two knobs, opposite correct settings, decided entirely by whether variation
+is a feature or a defect for that task.
+
+
+A NOTE ON NEWER REASONING MODELS
+--------------------------------
+Some recent models that perform extended internal reasoning before answering
+either ignore temperature or reject it outright as an unsupported parameter.
+Check the current API reference for the specific model you are calling before
+assuming temperature applies. Flag this to students so an unexpected 400 error
+does not derail them - the answer is in the docs, not in their code.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+Open Google AI Studio (aistudio.google.com) or the OpenAI Playground. Both
+expose a temperature slider next to the prompt box.
+
+Type one creative prompt - "Write the opening line of a mystery novel set in
+Karachi" - and run it repeatedly while dragging the slider from 0 to 2. Students
+watch the output go from identical-every-time, to varied-and-good, to
+increasingly unhinged. Seeing it move on a slider makes the concept stick far
+better than any explanation.
+
+Then run code_examples/09_temperature_top_p_demo.py, which does the same
+comparison from Python and prints the outputs side by side.
+
+
+PAIRS WITH
+----------
+code_examples/09_temperature_top_p_demo.py
+
+
+KEY TAKEAWAYS
+-------------
+1. Temperature and top_p only affect HOW the next token is chosen from the
+   ranked list. They do not change the model's knowledge or ability.
+2. Low temperature = focused, repeatable, conventional. High temperature =
+   varied, creative, and eventually incoherent.
+3. top_p trims the candidate list to the top slice of probability; temperature
+   reweights the whole list. Adjust one or the other, not both.
+4. Use 0 for anything where a second valid answer would be a bug - extraction,
+   classification, JSON output, code. Use 0.7 - 1.0 where variety is the point.
+5. Temperature 0 is highly consistent but not a guarantee of byte-identical
+   output. Never write tests that assert exact model output strings.

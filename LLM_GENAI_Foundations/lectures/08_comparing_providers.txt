@@ -1,0 +1,255 @@
+================================================================================
+LECTURE 08 - COMPARING PROVIDERS
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 4
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+How the major LLM providers differ in practice, how to choose one for a given
+job, and - most importantly - how to structure your code so that the choice is
+cheap to reverse.
+
+
+>>> INSTRUCTOR WARNING - READ BEFORE TEACHING THIS LECTURE <<<
+--------------------------------------------------------------
+Every specific number in this lecture - model names, context window sizes,
+prices, rate limits - changes every few months. Some of it will be out of date
+within weeks of this file being written.
+
+DO NOT read specific figures out of these notes as current fact. Instead:
+
+  1. Open the three provider pricing and model pages LIVE in class (all listed
+     in resources.txt) and read the current numbers off the screen together.
+  2. Have students copy today's figures into their own notes with today's date
+     written next to them.
+  3. Use that exercise to teach the actual durable skill: knowing where to look
+     things up and building the habit of verifying before committing to a
+     provider.
+
+The structural comparisons below - the shape of the differences, the SDK
+differences, the decision framework - age much more slowly than the numbers do.
+Teach those with confidence. Verify everything numeric.
+
+
+THE THREE PROVIDERS WE USE, AND THEIR CHARACTER
+-----------------------------------------------
+Speaking in broad strokes, since specifics change:
+
+  OPENAI
+    The default choice, and the one with the largest ecosystem. Most tutorials,
+    most Stack Overflow answers, most third-party library integrations assume
+    OpenAI first. Their API shape has become a de facto industry standard - many
+    other providers and local-model servers offer an "OpenAI-compatible
+    endpoint," which means code written against the OpenAI SDK often points at
+    something else with only a base-URL change. Strong all-rounder across
+    reasoning, code, and tool use. Requires prepaid credit.
+
+  ANTHROPIC (CLAUDE)
+    Strong on long-document work, careful instruction-following, writing
+    quality, and coding. Tends to be more willing to say "the document does not
+    contain that information" rather than inventing something, which matters a
+    great deal for the retrieval work in the next module. Clean, well-documented
+    API with an explicit `system` parameter (see Lecture 11). Requires prepaid
+    credit.
+
+  GOOGLE (GEMINI)
+    The most accessible entry point because of a genuinely usable free tier -
+    this is the one that unblocks students without a payment card. Historically
+    a leader on very large context windows and strongly multimodal (image, audio
+    and video input are first-class rather than bolted on). Integrates with the
+    wider Google Cloud ecosystem if a project heads that way.
+
+  Also worth naming in one line each, even though we do not use them here:
+  open-weight model families (Llama, Mistral, Qwen, Gemma) which you can run
+  yourself or through a hosting provider; and inference specialists (Groq,
+  Together, Fireworks) that serve open models at very high speed.
+
+
+THE FOUR AXES THAT ACTUALLY DRIVE THE DECISION
+----------------------------------------------
+Rather than memorising a comparison table that will be stale by next semester,
+teach students to evaluate along these axes.
+
+  1. CAPABILITY
+     Can it do the task at an acceptable quality? Note that every provider
+     offers a TIER of models - a large flagship, a mid-size workhorse, and a
+     small fast one. The gap between tiers within a provider is usually much
+     larger than the gap between equivalent tiers across providers. Choosing the
+     right SIZE matters more than choosing the right brand.
+
+  2. COST
+     Priced per token, input and output billed separately, output typically
+     several times more expensive than input (Lecture 10). The cheapest model
+     from any provider is often 20-50x cheaper than that provider's flagship.
+     For classification, extraction and routing tasks, the small model is
+     frequently just as good - using a flagship model for those is the single
+     most common source of wasted spend in real projects.
+
+  3. SPEED
+     Two separate measures, and students should learn to distinguish them:
+       - Time to first token: how long before ANYTHING comes back. This is what
+         a user perceives as responsiveness, and it is why streaming matters
+         (Lecture 09).
+       - Tokens per second: how fast the rest arrives once it starts.
+     Small models are dramatically faster on both. A chatbot needs speed; a
+     nightly batch job does not.
+
+  4. CONTEXT WINDOW
+     How much you can send at once (Lecture 03). Only becomes the deciding
+     factor when you genuinely need to process large documents in one call. Note
+     the trap: a huge context window is not a licence to use it. Filling a large
+     window on every request is expensive and often gives WORSE results than
+     sending a well-selected small context.
+
+  A fifth, non-technical axis that decides real projects: data handling and
+  regional availability. Enterprise clients will ask whether their data is used
+  for training and where it is processed. Every provider documents this; know
+  where to find it.
+
+
+THE PART THAT TRIPS EVERYONE UP: THE SDKS ARE NOT THE SAME
+-----------------------------------------------------------
+This is the practical heart of the lecture, and code_examples/06 exists
+specifically to make it visible.
+
+All three providers do fundamentally the same thing - send messages, get text -
+but the request shapes and response shapes differ in ways that WILL break naive
+code you copy between them. In prose, the differences students will hit:
+
+  HOW THE SYSTEM PROMPT IS PASSED
+    OpenAI puts it as the first entry in the messages list, with a role of
+    "system" (or "developer" on some newer models).
+    Anthropic takes it as a SEPARATE top-level `system` parameter, deliberately
+    outside the messages list.
+    Google takes it as a system-instruction configuration value.
+    Consequence: code that appends a system message to a messages list will
+    silently do the wrong thing on Anthropic.
+
+  WHETHER MAX OUTPUT LENGTH IS OPTIONAL
+    On OpenAI and Google, a max output length is optional with a sensible
+    default. On Anthropic it has historically been REQUIRED - omit it and the
+    request fails. This is the single most common first error students hit when
+    porting a script from script 01 to script 02.
+
+  HOW THE TEXT COMES BACK
+    OpenAI returns a list of choices, each with a message whose content is a
+    string.
+    Anthropic returns a list of content BLOCKS, each with a type - so getting
+    plain text means finding the block whose type is text. This looks like
+    needless indirection until tool use arrives (Lecture 14), where a single
+    response legitimately contains both text blocks and tool-use blocks.
+    Google returns candidates containing parts, with a convenience accessor for
+    the plain text.
+
+  WHAT THE ROLES ARE CALLED
+    OpenAI and Anthropic use "assistant" for the model's turn. Google's history
+    format uses "model". Copying a message history between them requires
+    translation.
+
+  HOW USAGE IS REPORTED
+    Field names differ - prompt/completion tokens versus input/output tokens
+    versus prompt/candidates token counts. Any cost-tracking code you write is
+    provider-specific.
+
+  ERROR TYPES
+    Each SDK raises its own exception classes. There is no shared base class
+    across providers, so a single `except` clause cannot cover all three.
+
+The lesson to draw out loud: THE CONCEPTS TRANSFER PERFECTLY, THE CODE DOES NOT.
+Once you understand messages, roles, temperature and tokens, you can pick up any
+provider's SDK in twenty minutes with their docs open. But you cannot paste
+OpenAI code into an Anthropic script and expect it to run.
+
+
+THE ENGINEERING RESPONSE: ABSTRACT THE PROVIDER
+-----------------------------------------------
+Because these details differ and because pricing and quality shift every few
+months, the professional move is never to hard-code a provider throughout an
+application. Instead:
+
+  - Put all model calls behind one internal function or class in your codebase -
+    one place that takes a prompt and returns text.
+  - Read the model name and provider from configuration, not from a literal
+    scattered across twenty files.
+  - Keep provider-specific message translation inside that one boundary.
+
+Then switching providers is a config change and one function edit, not a
+refactor. This is exactly the design your Week 4 project asks for - a FastAPI
+service that supports multiple providers with runtime switching - so this
+lecture is the direct rationale for that project's architecture.
+
+A related practical point: model names are versioned strings, and providers
+deprecate old ones on published timelines. Pin an explicit model name in
+configuration rather than relying on a floating alias, and put its
+end-of-life date in your calendar. Applications that "suddenly stopped working"
+usually pointed at a retired model.
+
+
+A WORKED EXAMPLE - CHOOSING FOR A REAL TASK
+-------------------------------------------
+Scenario: a Karachi e-commerce business wants incoming customer emails sorted
+into five categories - order status, refund request, product question,
+complaint, spam - at roughly 5,000 emails a day.
+
+Walk the axes:
+  - Capability: this is simple classification. Every provider's SMALLEST model
+    handles it. Reaching for a flagship here would be pure waste.
+  - Cost: 5,000 emails a day is 150,000 a month. At a few hundred input tokens
+    each, the difference between a small and a flagship model is the difference
+    between pocket change and a meaningful monthly bill. Cost dominates.
+  - Speed: emails are processed in the background. Latency is irrelevant.
+  - Context window: a few hundred tokens per email. Irrelevant.
+
+Conclusion: the cheapest small model from whichever provider you are already
+using, at temperature 0, with a constrained output format. The decision was made
+on cost alone, because that was the only axis under pressure.
+
+Now change one thing: the same business wants a live chat widget on the site.
+Suddenly time-to-first-token dominates, streaming becomes mandatory, and
+conversation history means context window and per-turn cost start to matter. The
+same company, a different task, potentially a different model.
+
+That is the actual skill: not knowing which provider is "best", but knowing
+which axis is under pressure for the task in front of you.
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+1. Open all three pricing pages side by side (resources.txt has the links) and
+   fill in a comparison table on the board WITH THE CLASS, dated today. Include
+   the cheapest and flagship model from each, input and output price, and
+   context window.
+
+2. Run code_examples/06_compare_request_response_shapes.py. It sends the same
+   prompt to all three and prints the response structures next to each other.
+   Pause on the output and let students point out the differences themselves
+   before you narrate them.
+
+3. Optional but effective: run the same prompt in all three provider playgrounds
+   on the projector and compare answer style. The differences in tone and
+   verbosity between providers on an identical prompt are more visible than
+   students expect.
+
+
+PAIRS WITH
+----------
+code_examples/01_openai_basic_completion.py
+code_examples/02_anthropic_basic_completion.py
+code_examples/03_gemini_basic_completion.py
+code_examples/06_compare_request_response_shapes.py
+
+
+KEY TAKEAWAYS
+-------------
+1. Every number in this space goes stale fast. Verify model names, prices,
+   context windows and rate limits on the provider's own page before relying on
+   them - that habit is the real lesson.
+2. Choose along four axes - capability, cost, speed, context window - and decide
+   which one is actually under pressure for your task. Picking the right model
+   SIZE usually matters more than picking the brand.
+3. The concepts transfer between providers; the code does not. System prompts,
+   response shapes, role names, required parameters and error classes all
+   differ.
+4. Put every model call behind one internal abstraction and read the model name
+   from config, so switching provider is a config change rather than a refactor.
+5. Pin explicit model versions and track their deprecation dates.

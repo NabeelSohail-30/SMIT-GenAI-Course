@@ -1,0 +1,184 @@
+================================================================================
+LECTURE 03 - THE CONTEXT WINDOW
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 4
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+What the context window is, that it is a hard architectural limit and not a
+setting you can raise, what actually happens when you exceed it, and why "the
+model forgot what I told it earlier" is almost always a context window problem
+rather than a memory problem.
+
+
+THE DEFINITION
+--------------
+The context window is the maximum number of tokens a model can have in front of
+it at one time. It is measured in tokens (Lecture 02), and critically it covers
+EVERYTHING involved in the request:
+
+    system prompt
+  + entire conversation history (every earlier user and assistant turn)
+  + the current user message
+  + any documents, file contents or retrieved text you pasted in
+  + the response the model is about to generate
+  --------------------------------------------------------
+  = must all fit inside the context window
+
+That last line is the one people forget. Your output shares the budget with your
+input. If a model has a 128,000-token window and you send 127,500 tokens of
+input, you have left room for roughly 500 tokens of answer - and you will get a
+truncated, abruptly-cut-off response, not an error.
+
+
+THE ANALOGY: A DESK, NOT A BRAIN
+--------------------------------
+Picture an extremely capable consultant working at a desk. The desk holds a
+fixed number of pages. Whatever is on the desk, the consultant can read
+instantly and completely. Whatever is not on the desk does not exist to them.
+
+  - The consultant has no filing cabinet. Nothing is stored between meetings.
+  - Every time you consult them, you must place all relevant pages on the desk
+    again, from scratch.
+  - The desk is a fixed physical size. You cannot request a bigger desk. You can
+    only hire a different consultant who happens to have a bigger one - that is,
+    switch to a different model.
+  - The answer they write also has to fit on the desk.
+
+This analogy carries the whole lecture, and it comes back in Lecture 18 when we
+explain why "conversation" with an LLM is an illusion.
+
+
+IT IS A HARD LIMIT, NOT A SETTING
+---------------------------------
+This trips up students who are used to configuration flags. There is no
+`max_context=500000` parameter you can pass. The limit is baked into how the
+model was built and trained. A model with a 128k window physically cannot attend
+to token number 128,001.
+
+The only levers you have are:
+  - Send less (summarise, truncate, or select only what matters).
+  - Choose a model with a larger window.
+
+Note the distinction from `max_tokens` in the API, which students WILL confuse:
+`max_tokens` caps how long the OUTPUT may be. It is a knob you control, and it
+must fit inside whatever context window space your input left over. Two
+different things.
+
+
+WHAT HAPPENS WHEN YOU EXCEED IT - THREE DIFFERENT OUTCOMES
+----------------------------------------------------------
+This matters because the three failure modes look nothing alike, and only one of
+them is obvious.
+
+  1. A HARD API ERROR (most common with modern provider APIs)
+     You get a 400-level error with a message along the lines of "this model's
+     maximum context length is N tokens, however your messages resulted in M
+     tokens." This is the GOOD outcome - it is loud, it is immediate, and you
+     can catch it in a try/except.
+
+  2. SILENT TRUNCATION
+     Some frameworks, chat UIs and wrapper libraries quietly drop the oldest
+     messages to make room. Your API call succeeds. Status 200. And the model
+     answers as if the beginning of your conversation never happened, because
+     for that request it genuinely didn't. This is the dangerous one - it looks
+     like a model quality problem and it is actually a plumbing problem.
+
+  3. A CUT-OFF RESPONSE
+     Your input fit, but barely. The model starts answering and runs out of
+     room mid-sentence. Check the response's finish reason - if it says
+     something like "length" rather than "stop", you were truncated, not
+     answered.
+
+Teaching point: always inspect the finish reason on responses in production
+code. It is the cheapest bug-detector available to you.
+
+
+"THE MODEL FORGOT WHAT I SAID EARLIER"
+--------------------------------------
+Here is the scenario every student will eventually report as a bug.
+
+A student builds a chatbot. Early in the conversation they say: "Reply only in
+Roman Urdu." For twenty turns the bot obeys. Around turn forty, it starts
+replying in English. The student concludes the model is unreliable.
+
+What actually happened: with every turn, the full history is resent. By turn
+forty, the accumulated history exceeded the window, so the framework silently
+dropped the oldest messages to fit. The oldest message was the "Reply only in
+Roman Urdu" instruction. It was not forgotten - it was never sent.
+
+The fix is structural, not a matter of asking more nicely:
+  - Put durable instructions in the SYSTEM prompt (Lecture 11), and make sure
+    your history-trimming logic never drops the system prompt.
+  - Trim or summarise the MIDDLE of the conversation, keeping the start and the
+    most recent turns.
+
+There is a related and subtler effect worth naming: even when everything fits,
+models pay less reliable attention to material buried in the middle of a very
+long context than to material at the very beginning or very end. This is often
+called the "lost in the middle" effect, and it comes up again in Lecture 15. A
+100k-token context does not mean 100k tokens of equally reliable attention.
+
+
+A WORKED EXAMPLE - DOING THE ARITHMETIC
+---------------------------------------
+You are building a customer support bot over a product manual.
+
+    Model context window ................. 128,000 tokens  (verify before class)
+    System prompt (persona + rules) ......     400 tokens
+    Product manual pasted in whole ....... 110,000 tokens
+    Conversation so far (12 turns) .......  14,000 tokens
+    Current user question ................      80 tokens
+    ---------------------------------------------------
+    Input subtotal ....................... 124,480 tokens
+    Room left for the answer .............   3,520 tokens
+
+It fits - today. But every additional turn adds to the history, and around turn
+twenty this request starts failing. The application will appear to work
+perfectly in testing and break for your most engaged users. That asymmetry is
+exactly why this lecture exists.
+
+Note also that resending the full 110,000-token manual on every single turn is
+enormously wasteful - you are paying for it every time (Lecture 10), and most of
+it is irrelevant to any given question. The fix is to send only the handful of
+relevant paragraphs instead of the whole manual. Selecting those paragraphs
+automatically is called retrieval, and it is the entire subject of the next
+module (Lecture 17 hands off to it).
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+1. Open each provider's model documentation page live and read the context
+   window column out loud - OpenAI, Anthropic and Google model pages are all
+   listed in resources.txt. Do this LIVE rather than from these notes, because
+   these numbers change every few months.
+
+2. Open https://platform.openai.com/tokenizer, paste in a long document you have
+   handy, and read off the token count. Then compare it against the context
+   window number you just looked up. Making that comparison concrete is the
+   whole point.
+
+3. Run code_examples/11_context_window_overflow_demo.py in front of the class
+   and show the real error text the API returns. Students remember error
+   messages they have actually seen.
+
+
+PAIRS WITH
+----------
+code_examples/11_context_window_overflow_demo.py
+code_examples/10_token_counting_demo.py
+
+
+KEY TAKEAWAYS
+-------------
+1. The context window is the hard token ceiling on system prompt + full history
+   + current message + the generated response, all together.
+2. It is fixed by the model's architecture. You cannot raise it - you can only
+   send less or switch models. Do not confuse it with `max_tokens`, which caps
+   only the output.
+3. Overflow shows up three ways: a loud API error, silent dropping of old
+   messages, or a response cut off mid-sentence. Always check the finish reason.
+4. "The model forgot my earlier instruction" nearly always means the instruction
+   was trimmed out of the request - put durable rules in the system prompt.
+5. Attention is not uniform across a full window; material buried in the middle
+   of a very long context is attended to least reliably.

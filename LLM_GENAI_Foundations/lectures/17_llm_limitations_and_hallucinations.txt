@@ -1,0 +1,286 @@
+================================================================================
+LECTURE 17 - LIMITATIONS AND HALLUCINATIONS
+SMIT GenAI Course | Module 2: LLM & GenAI Foundations | Week 6
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+Why LLMs state false things with complete confidence, why this is a structural
+property rather than a bug awaiting a patch, what you can actually do about it -
+and what the next module of this course exists to solve.
+
+This is the most important lecture in the module for anyone who intends to put
+an LLM in front of real users.
+
+
+THE DEFINITION
+--------------
+A hallucination is output that is fluent, confident, plausible, and false.
+
+Note what is NOT in that definition: lying. Lying requires knowing the truth and
+choosing to say otherwise. The model has no representation of "true" separate
+from "plausible." It is not deceiving you, and telling it to "only say true
+things" does not address the mechanism at all.
+
+
+WHY IT HAPPENS - THE STRUCTURAL EXPLANATION
+-------------------------------------------
+Everything comes back to Lecture 01: the model produces the most plausible
+continuation of the text in front of it.
+
+Consider the prompt: "The 2019 paper by Ahmed and Khan on solar panel efficiency
+in Sindh found that..."
+
+The model has seen thousands of academic citations. It knows exactly what
+citation text looks like: author names, a year, a journal, a page range, a
+finding. Producing something with that shape is easy and extremely plausible.
+
+Producing "I have no record of that paper" is a much LESS plausible continuation,
+statistically, because text that sets up a citation is almost always followed by
+the citation, not by a disclaimer.
+
+So the model produces a beautifully formatted, entirely fictional citation. It
+is doing exactly what it was built to do. The failure is that we wanted truth and
+the mechanism optimises for plausibility.
+
+Four things follow from this, and each one is a distinct practical problem:
+
+  1. THERE IS NO FACT-CHECKING STEP. Nothing inside the model compares its
+     output against a source of truth. There is no database being queried, no
+     lookup being performed, no verification pass. The knowledge is smeared
+     across billions of weights as statistical tendencies, not stored as
+     retrievable records.
+
+  2. CONFIDENCE IS NOT CORRELATED WITH CORRECTNESS. This is the dangerous part.
+     A human expert hedges when uncertain - "I think it was around 2019?" The
+     model's fluency is identical whether it is reciting something it has seen
+     ten thousand times or inventing something whole. There is no tell. You
+     cannot read confidence off the text, because the text is always confident.
+
+  3. SPECIFICITY MAKES IT WORSE, NOT BETTER. Hallucinations cluster around exact
+     details - dates, numbers, names, citations, URLs, statute numbers, API
+     method names, version numbers. Broad conceptual explanations are usually
+     reliable; precise particulars are where the fabrication lives. A fabricated
+     detail is also the most convincing kind, because specificity reads as
+     authority.
+
+  4. THE KNOWLEDGE CUTOFF IS A HARD WALL. The model's training data ends at some
+     date. It knows nothing after that - no news, no library releases, no price
+     changes, no elections. Worse, it often does not know that it does not know,
+     and will answer questions about recent events by extrapolating from what
+     was true at cutoff. Ask about a library's current API and you may get the
+     API as it existed two years ago, described as though it were current.
+
+
+A CONCRETE WORKED EXAMPLE
+-------------------------
+Ask a model: "What are the exact parameters of the `send_bulk_email` function in
+version 3.2 of the Python `mailkit` library?"
+
+There is no such library. It is invented for this lecture. Here is the kind of
+answer you will get:
+
+    "In mailkit 3.2, `send_bulk_email` accepts the following parameters:
+       recipients (list[str]) - list of recipient email addresses
+       subject (str) - the email subject line
+       body (str) - the message body, HTML or plain text
+       batch_size (int, default 50) - number of emails per batch
+       retry_on_failure (bool, default True) - whether to retry failed sends
+       throttle_ms (int, default 200) - delay between batches in milliseconds
+
+     Note that as of 3.2, the `sender` parameter was deprecated in favour of
+     configuring the sender at client initialisation."
+
+Read that again and notice how good it is. The parameter names are exactly what
+a competent library designer would choose. The types are right. The defaults are
+sensible. There is even a plausible deprecation note with a plausible migration
+path. If you were reviewing a colleague's code and saw this API, nothing would
+seem off.
+
+And every single word is invented. The model has seen thousands of email
+libraries. It generated the statistically average one.
+
+Now the important question to put to the class: HOW WOULD YOU HAVE KNOWN?
+
+The answer is that you would not have, from the text alone. There is no
+linguistic signal. The only way to know is to check against an external source -
+open the actual documentation. Hold on to that answer, because it is the entire
+argument for the next module.
+
+Then run the same test with something real: ask for the parameters of a function
+in a library you use daily. The answer will be broadly right and may have one
+subtly wrong default or a parameter from a different version. That mixed case is
+more insidious than the fully invented one, because 90% correct is exactly the
+ratio that stops people from checking.
+
+
+THE OTHER LIMITATIONS WORTH NAMING
+----------------------------------
+Hallucination is the headline, but be complete:
+
+  NO ACCESS TO ANYTHING LIVE. No internet, no clock, no filesystem, no database
+  - unless YOU give it one through tool use (Lecture 14). By default it cannot
+  tell you today's date, today's exchange rate, or whether your server is up.
+
+  ARITHMETIC AND COUNTING ARE UNRELIABLE. It predicts plausible-looking numbers.
+  Chain-of-thought helps a great deal (Lecture 13), but for anything that must
+  be exact, compute it in code and hand the model the result. Counting
+  characters or letters is unreliable partly for tokenization reasons
+  (Lecture 02).
+
+  NO GENUINE SELF-KNOWLEDGE. Ask "are you sure?" and it will often reverse a
+  correct answer, because agreeing with an implied challenge is a plausible
+  continuation. Its stated confidence is generated text, not introspection. This
+  also means "did you make that up?" is not a reliable detector.
+
+  SYCOPHANCY. Models tend toward agreeing with the user. Push back on a correct
+  answer and it may fold. Ask a leading question and you will often get the
+  answer you telegraphed. Be careful how you phrase questions when you want an
+  honest assessment rather than a confirmation.
+
+  INHERITED BIAS. Trained on human text, so human biases in that text are
+  reflected in the output. Relevant to anything touching hiring, lending, or
+  assessment of people.
+
+  NON-DETERMINISM. The same input can give different outputs (Lecture 04).
+  Anything you build on top has to tolerate that.
+
+
+WHAT YOU CAN ACTUALLY DO ABOUT IT
+---------------------------------
+Ordered from most to least effective. Note that the first item is the one this
+course spends an entire module on.
+
+  1. GIVE IT THE SOURCE MATERIAL. Overwhelmingly the most effective mitigation.
+     A model asked "what does this document say about X" with the document in
+     context is dramatically more reliable than one asked "what do you know
+     about X." You have replaced recall from weights with reading from text.
+
+  2. GIVE IT PERMISSION TO SAY "I DON'T KNOW." From Lecture 15, failure 4. Make
+     the escape hatch explicit and specific: "If the provided documents do not
+     contain the answer, reply exactly 'Not found in the provided documents.'"
+     Without this, the model has no licence to decline.
+
+  3. DEMAND CITATIONS. "For each claim, quote the sentence from the source that
+     supports it." This is powerful for two reasons: it constrains the model to
+     material actually present, and it makes verification cheap for the human -
+     you can check the quote against the source mechanically.
+
+  4. USE TOOLS FOR FACTS AND MATH. Function calling (Lecture 14) lets the model
+     look up a real price from your real database or call a real calculator
+     instead of predicting one. Anything that must be exact should come from
+     code, not from weights.
+
+  5. VERIFY IN CODE. If the model returns a product ID, check it exists before
+     showing it. If it returns a URL, request it before rendering it as a link.
+     Never pass model output straight through to a user for anything
+     consequential.
+
+  6. LOWER THE TEMPERATURE. Small effect, but real. Temperature 0 for factual
+     work (Lecture 04).
+
+  7. KEEP A HUMAN IN THE LOOP where the stakes justify it - medical, legal,
+     financial. And be clear that this is a design decision to make deliberately,
+     not a disclaimer to bury in the footer.
+
+Notice what is absent from that list: "use a better model." Newer models
+hallucinate less, and that genuinely helps. But the mechanism is unchanged, and
+an application whose correctness depends on the model happening to know
+something is badly architected regardless of which model it uses.
+
+
+================================================================================
+THE HAND-OFF: WHY THE NEXT MODULE EXISTS
+================================================================================
+
+Everything above converges on one problem, so let us state it precisely.
+
+    A model's knowledge is baked into frozen weights (Lecture 05). That
+    knowledge is general, undated after the cutoff, unverifiable, and contains
+    nothing about YOUR data. When asked something outside it, the model does not
+    fail loudly - it produces a fluent, confident, plausible fabrication.
+
+    And the single most effective fix, item 1 above, is: put the real source
+    material in the context window.
+
+That fix immediately runs into the constraint from Lecture 03. Your company's
+knowledge base is 40,000 pages. The context window holds a few hundred. You
+cannot paste it all in - not for size reasons, not for cost reasons
+(Lecture 10), and not for quality reasons, since burying the answer in an
+enormous context invites the lost-in-the-middle problem (Lecture 15).
+
+So the problem reduces to a single question:
+
+    HOW DO YOU AUTOMATICALLY FIND THE FEW PARAGRAPHS - OUT OF 40,000 PAGES -
+    THAT ACTUALLY ANSWER THIS SPECIFIC QUESTION, AND PUT ONLY THOSE IN THE
+    CONTEXT WINDOW?
+
+That question is the entire subject of the next module.
+
+    MODULE 3: RAG AND KNOWLEDGE SYSTEMS  (Weeks 7-8)
+
+You will learn:
+  - EMBEDDINGS - turning text into vectors of numbers that capture meaning, so
+    that "how do I get a refund" and "what is your returns policy" come out
+    close together even though they share almost no words. Keyword search cannot
+    do this; this is why the naive Ctrl-F approach is not the answer.
+  - VECTOR DATABASES - storage built to answer "which of my million chunks of
+    text is most similar in meaning to this question", in milliseconds.
+  - CHUNKING - how to split documents so that retrieved pieces are
+    self-contained and meaningful, which is far more of an art than it sounds.
+  - RETRIEVAL-AUGMENTED GENERATION (RAG) - the full pattern: take the user's
+    question, retrieve the most relevant chunks, put them in the context window,
+    and instruct the model to answer using ONLY those chunks and to cite them.
+
+Look at that last bullet against mitigations 1, 2 and 3 above. RAG is not a new
+and unrelated topic. It is the engineering implementation of the three things
+this lecture just told you to do, built to work at a scale where doing them by
+hand is impossible.
+
+The through-line for the class: this lecture is the PROBLEM statement. The next
+module is the SOLUTION. Do not treat them as separate topics - week 7 opens by
+answering the question week 6 ended on.
+
+================================================================================
+
+
+LIVE DEMO - RUN THIS IN CLASS
+-----------------------------
+1. Run code_examples/18_hallucination_demo.py. It asks about a plausible but
+   non-existent library and prints the fabricated answer with an explanation.
+
+2. The demo that lands hardest: ask the model for five academic papers on a
+   specific niche topic, with authors, years and journals. Then try to find one
+   of them. Some will not exist. Watching a real search return nothing for a
+   confidently-cited paper is more persuasive than any explanation.
+
+3. Ask the model about a genuinely recent event - something from the last few
+   weeks. Watch it either state the cutoff honestly or answer with outdated
+   information as though current. Both outcomes are instructive.
+
+4. Then run the fix, live, in the same session: paste in a real document and ask
+   the same question, adding "answer using only the text above; if it is not
+   there, say so." The behaviour change is dramatic - and that contrast IS the
+   argument for the next module. End the class on it.
+
+
+PAIRS WITH
+----------
+code_examples/18_hallucination_demo.py
+
+
+KEY TAKEAWAYS
+-------------
+1. Hallucination is fluent, confident, false output. It is structural, not a
+   bug: the model optimises for plausible continuations, and a fabricated
+   specific is more plausible than a disclaimer.
+2. Confidence carries no signal about correctness, and specificity - dates,
+   names, citations, function signatures - is where fabrication concentrates.
+3. The model has no live access to anything, no reliable arithmetic, and no
+   genuine self-knowledge. Asking "are you sure?" is not a fact-check.
+4. The most effective mitigation by far is to put the real source material in
+   the context, give explicit permission to say "I don't know", and demand
+   citations you can verify.
+5. That mitigation collides with the context window limit - and solving that
+   collision at scale is exactly what embeddings, vector databases and RAG do.
+   That is Module 3, and it starts next week.
