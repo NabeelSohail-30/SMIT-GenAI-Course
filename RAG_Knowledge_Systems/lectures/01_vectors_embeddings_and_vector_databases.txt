@@ -1,0 +1,1015 @@
+================================================================================
+LECTURE 01 - VECTORS, EMBEDDINGS AND VECTOR DATABASES
+SMIT GenAI Course | Module 3: RAG & Knowledge Systems | Week 7
+================================================================================
+
+WHAT YOU'LL UNDERSTAND BY THE END OF THIS
+-----------------------------------------
+How a computer turns the *meaning* of a sentence into a list of numbers, how it
+measures whether two meanings are close, and where those numbers get stored so
+you can search millions of them in milliseconds.
+
+That is the entire foundation of RAG. Everything in the next four weeks -
+retrieval, chunking, re-ranking, LangChain's vector store abstractions - is
+built on the three ideas in this one lecture. If today lands properly, the rest
+of the module is mostly plumbing.
+
+
+WHERE WE LEFT OFF
+-----------------
+Module 2 ended on a wall. We had an LLM that could answer beautifully but did
+not know anything about *your* documents, and hallucinated confidently when
+asked. The obvious fix was "just paste the document into the prompt" - and that
+worked, right up until the document was 400 pages and the context window said
+no.
+
+So the real question is: given a user's question and 400 pages of text, how do
+you automatically find the three paragraphs worth pasting?
+
+Not keyword matching. The user asks "how do I get my money back?" and the
+document says "refund policy" - zero words in common. You need to search by
+MEANING.
+
+That is what today is about.
+
+
+================================================================================
+PART 0 - A QUICK INTRO TO NLP
+================================================================================
+
+WHERE NLP SITS
+--------------
+Draw this as nested circles on the board:
+
+    ┌──────────────────────────────────────────────┐
+    │ ARTIFICIAL INTELLIGENCE                      │
+    │  making machines do things that need         │
+    │  intelligence                                │
+    │  ┌────────────────────────────────────────┐  │
+    │  │ MACHINE LEARNING                       │  │
+    │  │  learning patterns from data instead   │  │
+    │  │  of being programmed with rules        │  │
+    │  │  ┌──────────────────────────────────┐  │  │
+    │  │  │ DEEP LEARNING                    │  │  │
+    │  │  │  ML using multi-layer neural     │  │  │
+    │  │  │  networks                        │  │  │
+    │  │  │   ┌────────────────────────────┐ │  │  │
+    │  │  │   │ NLP                        │ │  │  │
+    │  │  │   │  the sub-field aimed at    │ │  │  │
+    │  │  │   │  human LANGUAGE            │ │  │  │
+    │  │  │   │   ┌──────────────────────┐ │ │  │  │
+    │  │  │   │   │ LLMs / GenAI         │ │ │  │  │
+    │  │  │   │   │  you are here        │ │ │  │  │
+    │  │  │   │   └──────────────────────┘ │ │  │  │
+    │  │  │   └────────────────────────────┘ │  │  │
+    │  │  └──────────────────────────────────┘  │  │
+    │  └────────────────────────────────────────┘  │
+    └──────────────────────────────────────────────┘
+
+One caveat so nobody memorises the diagram wrongly: NLP is not *only* a
+sub-field of deep learning. NLP existed for decades before neural networks -
+built on grammar rules, dictionaries and statistics. But every NLP system worth
+using today is a deep learning system, so the nesting above is a fair picture of
+the field as it stands now.
+
+Natural Language Processing = getting computers to work with human language:
+understand it, generate it, translate it, summarise it, search it.
+
+
+WHY THIS MATTERS FOR GENAI
+--------------------------
+Here is the thing students usually get backwards. LLMs did not replace NLP.
+LLMs are the current *result* of NLP research. Every part of the stack you have
+been using is a classical NLP idea scaled up:
+
+  - Tokenization (Module 2, Lecture 02) - an NLP technique from the 1990s.
+  - Attention and transformers - published in an NLP paper, for translation.
+  - Embeddings - today's topic, an NLP idea from around 2013 (word2vec).
+  - Text generation itself - an NLP task called language modelling.
+
+So say this plainly to the class:
+
+    Everything we learn from today onward - vectors, embeddings, similarity
+    search - is core NLP. It is not a detour from GenAI. It is the machinery
+    underneath the LLMs you have been calling for the last three weeks, and it
+    is what you will use to make them actually useful on real company data.
+
+Up to now you have been a *consumer* of an LLM API. From today you start
+working with the representations themselves.
+
+
+NLP IN THE WILD - THINGS YOU USED TODAY
+---------------------------------------
+  - SEARCH. Google understands "cheap places to eat near me" without those
+    exact words appearing on the page. That is semantic search - exactly what
+    we build today.
+  - TRANSLATION. Google Translate, and the auto-translate button on social
+    media.
+  - CHATBOTS AND ASSISTANTS. ChatGPT, Siri, WhatsApp business bots, the support
+    widget on any bank's website.
+  - SENTIMENT ANALYSIS. A brand scanning 50,000 tweets to see whether people
+    are angry about their new pricing.
+  - AUTOCOMPLETE AND AUTOCORRECT. Your phone keyboard is running a small
+    language model.
+  - SPAM FILTERS. Gmail classifying text as junk - one of the oldest commercial
+    NLP wins.
+  - SPEECH TO TEXT. Voice notes transcribed automatically.
+
+Ask the class which of these they think needs "understanding meaning" rather
+than "matching words." Nearly all of them. Meaning is the hard part, and
+vectors are how we make meaning computable.
+
+
+================================================================================
+PART 1 - VECTORS
+================================================================================
+
+THE ONE-LINE DEFINITION
+-----------------------
+A vector is an ordered list of numbers.
+
+    [3, 4]                      a 2-dimensional vector
+    [3, 4, 5]                   a 3-dimensional vector
+    [0.021, -0.184, ..., 0.07]  a 384-dimensional vector (what we use later)
+
+That is it. In Python it is just a list of floats, or more usefully a NumPy
+array. But the definition is not the interesting part - the *interpretation*
+is.
+
+
+THE THREE THINGS A VECTOR HAS
+-----------------------------
+1. DIMENSIONALITY - how many numbers are in the list.
+   [3, 4] lives in 2D. [3, 4, 5] lives in 3D. An OpenAI embedding lives in
+   1536-D. The dimensionality is fixed for a given model; every vector it
+   produces has exactly the same length.
+
+2. MAGNITUDE - how long the arrow is.
+   Computed with Pythagoras, extended to any number of dimensions:
+
+       |v| = sqrt(v1² + v2² + ... + vn²)
+
+   For [3, 4]:  sqrt(9 + 16) = sqrt(25) = 5.
+   That is the classic 3-4-5 triangle. Students have seen this in school
+   geometry; point that out, it takes the fear away immediately.
+
+3. DIRECTION - which way the arrow points.
+   [3, 4] and [6, 8] point in *exactly* the same direction. The second is
+   simply twice as long. Draw both on a whiteboard from the origin and this is
+   obvious in one second.
+
+    ANALOGY - the arrow.
+    A vector is an arrow starting at the origin. Dimensionality is how many
+    axes the space has, magnitude is how long the arrow is, and direction is
+    where it points. In this lecture, DIRECTION carries the meaning and
+    magnitude is mostly noise. Hold that thought - it is the punchline of the
+    whole cosine similarity section.
+
+
+VECTOR SPACE - AND WHY MEANING LIVES THERE
+------------------------------------------
+A vector space is just "all the places a vector could point." For 2D vectors,
+it is the flat plane you drew on the board. For 384-D vectors, it is a space
+you cannot draw but the maths works identically.
+
+Now the key idea of this entire module:
+
+    An LLM does not store meaning as words. It stores meaning as POSITIONS in
+    a high-dimensional space, arranged so that things that mean similar things
+    end up near each other.
+
+Why would a model do that? Because a neural network is a pile of matrix
+multiplications. It cannot multiply the string "refund". It can only multiply
+numbers. So the very first thing any language model does with your text is
+convert it into vectors - and the very last thing it does is convert vectors
+back into text.
+
+    ANALOGY - the city of meaning.
+    Imagine a city where every word and sentence has a street address. Food
+    words live in one neighbourhood, sports words in another. "Biryani" and
+    "pulao" are neighbours on the same street. "Cricket" is across town.
+    "Football" is a few streets from "cricket" - different sport, same district
+    of "things people play."
+
+    The address IS the vector. Finding related text is then just "who lives
+    near this address?" - which is a geometry problem, not a language problem.
+    And computers are extremely good at geometry.
+
+    ANALOGY - RGB colour.
+    You already accept this idea without noticing. A colour on your screen is a
+    3-D vector: [255, 0, 0] is red, [254, 5, 3] is *almost the same red*,
+    [0, 0, 255] is blue. Nobody stored the concept "red" - they stored three
+    numbers, and closeness in those numbers means visual similarity.
+
+    Embeddings are that exact trick applied to meaning, with 384 numbers
+    instead of 3.
+
+A famous demonstration of structure in these spaces, from the original word2vec
+work:
+
+    vector("king") - vector("man") + vector("woman")  ≈  vector("queen")
+
+The direction that represents "male → female" is a consistent direction in the
+space. This is not something anyone programmed. It fell out of training. Show
+it, let the class be impressed, then be honest: this works cleanly on curated
+examples and messily in general. It is an intuition-builder, not a promise.
+
+
+MEASURING CLOSENESS - THREE TOOLS
+---------------------------------
+If meaning is position, then "similar meaning" is "close position." So we need
+to measure closeness. There are three measures you will meet constantly.
+
+Be careful with the vocabulary, because it trips people up:
+
+    DISTANCE   - smaller means MORE similar. 0 = identical.
+    SIMILARITY - larger means MORE similar. 1 = identical (for cosine).
+
+They point in opposite directions. Vector database APIs are inconsistent about
+which one they return, so always check whether you are looking at a score or a
+distance before you write `if score > 0.8`.
+
+
+(1) EUCLIDEAN DISTANCE - straight-line distance
+-----------------------------------------------
+The distance you would measure with a ruler.
+
+    d(a, b) = sqrt( (a1-b1)² + (a2-b2)² + ... + (an-bn)² )
+
+For a = [3, 4] and b = [6, 8]:
+
+    d = sqrt( (3-6)² + (4-8)² ) = sqrt(9 + 16) = 5
+
+Intuitive, and it is the right tool in many ML settings. But for text it has a
+specific and fatal flaw, which we will hit in a moment.
+
+
+(2) DOT PRODUCT - multiply pairwise, then add
+---------------------------------------------
+    a · b = a1*b1 + a2*b2 + ... + an*bn
+
+For a = [3, 4] and b = [6, 8]:
+
+    a · b = (3)(6) + (4)(8) = 18 + 32 = 50
+
+The dot product is one number that blends TWO things: how aligned the vectors
+are, and how long they are. It is fast (it is the single operation modern
+hardware is most optimised for), and it is the engine underneath cosine
+similarity.
+
+Useful sign intuition:
+
+    positive  → the vectors broadly point the same way
+    zero      → they are perpendicular / unrelated
+    negative  → they point in opposing directions
+
+
+(3) COSINE SIMILARITY - the one that matters
+--------------------------------------------
+Cosine similarity measures the ANGLE between two vectors and ignores their
+length entirely.
+
+    cos_sim(a, b) =        a · b
+                    ─────────────────────
+                         |a| * |b|
+
+In words: take the dot product, then divide away both magnitudes. What is left
+is pure direction.
+
+The output range is -1 to 1:
+
+     1.0  → same direction. Same meaning.
+     0.0  → perpendicular. Unrelated.
+    -1.0  → opposite direction. Opposite meaning.
+
+    ANALOGY - two people leaving the same door.
+    Two people walk out of a building. One walks 200 metres north, the other
+    walks 5 kilometres north. Euclidean distance says they are far apart -
+    4,800 metres apart, in fact. Cosine similarity says they are identical:
+    both went north.
+
+    For text, "which way did you go" is the topic, and "how far did you go" is
+    mostly just how long the document is. A 2-line note about cricket and a
+    50-page report about cricket should score as the same topic. Cosine gives
+    you that for free. Euclidean does not.
+
+THAT is why cosine similarity is the default for text. Say it explicitly:
+
+    Euclidean distance is confused by document length. Cosine similarity is
+    not. Text lengths vary wildly, so cosine wins.
+
+
+WORKED EXAMPLE 1 - DO THIS BY HAND, ON PAPER
+--------------------------------------------
+Everyone puts laptops down for this one. Four 2-D vectors:
+
+    A = [ 3,  4]
+    B = [ 6,  8]
+    C = [-4,  3]
+    D = [-3, -4]
+
+STEP 1 - magnitudes.
+
+    |A| = sqrt(3² + 4²)     = sqrt(9 + 16)  = sqrt(25)  = 5
+    |B| = sqrt(6² + 8²)     = sqrt(36 + 64) = sqrt(100) = 10
+    |C| = sqrt((-4)² + 3²)  = sqrt(16 + 9)  = sqrt(25)  = 5
+    |D| = sqrt((-3)² +(-4)²)= sqrt(9 + 16)  = sqrt(25)  = 5
+
+STEP 2 - A vs B.
+
+    A · B      = (3)(6) + (4)(8) = 18 + 32 = 50
+    |A| * |B|  = 5 * 10 = 50
+    cos_sim    = 50 / 50 = 1.0                    ← angle of 0°
+
+    B is literally A doubled. Same direction, twice the length. Cosine says
+    "identical", which for meaning is the correct answer.
+
+    Now Euclidean: d(A,B) = sqrt((3-6)² + (4-8)²) = sqrt(9+16) = 5.
+    Euclidean claims they are 5 units apart. Not identical at all.
+    ** Two measures, two completely different verdicts on the same pair. **
+
+STEP 3 - A vs C.
+
+    A · C      = (3)(-4) + (4)(3) = -12 + 12 = 0
+    cos_sim    = 0 / (5 * 5) = 0.0                ← angle of 90°
+
+    Perpendicular. Completely unrelated.
+
+STEP 4 - A vs D.
+
+    A · D      = (3)(-3) + (4)(-4) = -9 - 16 = -25
+    cos_sim    = -25 / (5 * 5) = -1.0             ← angle of 180°
+
+    Exactly opposite.
+
+Sketch all four arrows from the origin. The numbers and the picture agree, and
+that "oh, it's just angles" moment is the goal of the whole exercise.
+
+
+WORKED EXAMPLE 2 - WHY EUCLIDEAN FAILS ON TEXT
+----------------------------------------------
+Take three toy documents, each represented by counts of two words,
+[cricket, biryani]:
+
+    S = [ 1,  1]    a short note mentioning each once
+    L = [50, 50]    a long article mentioning each fifty times
+    M = [ 1,  0]    a short note about cricket only
+
+Euclidean distance from S:
+
+    d(S, L) = sqrt(49² + 49²) = sqrt(2401 + 2401) = sqrt(4802) ≈ 69.3
+    d(S, M) = sqrt(0² + 1²)   = 1
+
+Euclidean's verdict: S is far closer to M than to L.
+
+Cosine similarity from S:
+
+    cos(S, L) = (50 + 50) / (sqrt(2) * sqrt(5000)) = 100 / 100 = 1.0
+    cos(S, M) = (1 + 0)   / (sqrt(2) * sqrt(1))    = 1 / 1.414  ≈ 0.707
+
+Cosine's verdict: S and L are the *same mix of topics* (both half cricket, half
+biryani), just at different volumes. S and M are only partly related.
+
+Cosine is right. Euclidean got fooled by document length. This example is worth
+labouring - it is the single clearest justification for the default everyone
+uses.
+
+
+WORKED EXAMPLE 3 - A 3-D BAG OF WORDS
+-------------------------------------
+Now three dimensions, so students see the formula does not change at all when
+you add axes. Vocabulary: (cricket, match, biryani). Count how many times each
+word appears in each document.
+
+    D1 = [2, 1, 0]    "cricket cricket match"
+    D2 = [1, 3, 0]    "cricket match match match"
+    D3 = [0, 0, 2]    "biryani biryani"
+    D4 = [3, 2, 0]    "cricket cricket cricket match match"
+
+    |D1| = sqrt(4+1+0)  = sqrt(5)  ≈ 2.236
+    |D2| = sqrt(1+9+0)  = sqrt(10) ≈ 3.162
+    |D3| = sqrt(0+0+4)  = 2
+    |D4| = sqrt(9+4+0)  = sqrt(13) ≈ 3.606
+
+    D1 · D2 = (2)(1) + (1)(3) + (0)(0) = 5
+    cos(D1, D2) = 5 / (2.236 * 3.162) = 5 / 7.071 ≈ 0.707
+
+    D1 · D4 = (2)(3) + (1)(2) + (0)(0) = 8
+    cos(D1, D4) = 8 / (2.236 * 3.606) = 8 / 8.062 ≈ 0.992
+
+    D1 · D3 = (2)(0) + (1)(0) + (0)(2) = 0
+    cos(D1, D3) = 0 / (2.236 * 2) = 0.0
+
+Read the results out loud:
+    D1 and D4 are nearly the same document (0.99) - same words, different
+    amounts.
+    D1 and D2 are related but differently weighted (0.71).
+    D1 and D3 share nothing at all (0.00).
+
+This is genuinely how search engines worked before neural networks - count
+words, build vectors, compare with cosine. What embeddings change is only
+*where the numbers come from*. The comparison step stays exactly the same.
+
+Note the weakness this toy version has, because it motivates Part 2: with word
+counts, "refund" and "money back" share zero dimensions, so cosine returns 0.
+Word counting cannot see synonyms. Embeddings can.
+
+
+NORMALISATION - A SHORTCUT WORTH KNOWING
+----------------------------------------
+If you scale a vector so its magnitude is exactly 1 (divide every element by
+|v|), you have NORMALISED it - it is now a "unit vector."
+
+    A = [3, 4], |A| = 5   →   A_norm = [3/5, 4/5] = [0.6, 0.8]
+    check: sqrt(0.36 + 0.64) = sqrt(1) = 1 ✓
+
+Why this matters practically: if both vectors are already normalised, then
+|a| * |b| = 1, so
+
+    cos_sim(a, b) = a · b
+
+The division disappears. Cosine similarity *becomes* the dot product - which is
+the fastest operation your CPU has.
+
+This is not a maths curiosity. It is why real systems normalise every embedding
+on the way into the database. You will see it in the FAISS code later: we
+normalise, then use an inner-product index, and get cosine similarity at dot
+product speed. Every serious vector database does this internally.
+
+
+DIMENSIONALITY - WHAT 384 NUMBERS ACTUALLY MEAN
+-----------------------------------------------
+Real embedding models output vectors like these:
+
+    all-MiniLM-L6-v2 (open source)      384 dimensions
+    all-mpnet-base-v2 (open source)     768 dimensions
+    OpenAI text-embedding-3-small      1536 dimensions
+    OpenAI text-embedding-3-large      3072 dimensions
+
+The obvious student question: why so many? Why not 3, like colours?
+
+    ANALOGY - describing a person.
+    With 2 numbers you can describe a person's height and weight. Useful, but
+    two very different people can share them.
+
+    Add more: age, income, years of education, hours of sleep, spice tolerance,
+    number of siblings, how much they like cricket... Every number you add is
+    another independent question, and the more questions you ask, the fewer
+    people can possibly match on all of them. With 384 well-chosen questions,
+    the answers essentially identify a person.
+
+    An embedding is 384 automatically-learned questions about a piece of text.
+    Nobody chose them and they have no clean names - but together they pin down
+    meaning precisely enough that "similar answers" reliably means "similar
+    meaning."
+
+    ANALOGY - the spice mix.
+    A dish is not defined by one ingredient. It is defined by proportions
+    across many: chilli 0.3, cumin 0.1, turmeric 0.05, cardamom 0.02... Two
+    dishes with similar proportions taste similar. An embedding is a recipe
+    with 384 ingredients, and cosine similarity is "do these two recipes have
+    the same balance?"
+
+On visualising high dimensions - be honest with the class. You cannot picture
+384-D. Nobody can, including researchers. What you do instead is trust that the
+maths is *identical*: the distance formula for 384-D is the same formula as for
+2-D with more terms added. The geometry generalises even though the mental
+picture does not.
+
+    Going 2-D → 3-D you added a floor number to a street address.
+    Going 3-D → 384-D you just keep adding independent descriptors.
+    The formula never changes. Only your ability to draw it does.
+
+One genuinely surprising property, worth 60 seconds if the class is engaged. In
+high-dimensional space, two randomly chosen directions are almost always close
+to perpendicular. There is simply so much room that random things do not align
+by accident. This is *good news*: it means when two embeddings do score highly
+similar, that is a real signal, not a coincidence. High dimensions give meaning
+room to spread out.
+
+More dimensions is not automatically better, though. Bigger vectors cost more
+storage, more RAM and more time per comparison. 384-D MiniLM is often the right
+production choice over 3072-D models - it is roughly 8x smaller and 8x faster
+to compare, and for many tasks the quality difference is small. Choose by
+benchmark, not by size.
+
+    PAIRS WITH: code_examples/01_vectors_and_cosine_similarity.py
+    Run it now. It reproduces every number computed above so students can
+    check their paper arithmetic against the machine.
+
+
+================================================================================
+PART 2 - EMBEDDINGS
+================================================================================
+
+WHAT AN EMBEDDING IS
+--------------------
+An embedding is a vector that represents the MEANING of something - a word, a
+sentence, a paragraph, an image - produced by a model that was trained so that
+similar meanings land in similar positions.
+
+Formally:
+
+    embedding_model("How do I get a refund?")  →  [0.021, -0.184, ..., 0.077]
+                                                   └── 384 floats ──┘
+
+That is the whole interface. Text in, fixed-length vector out. Same length
+every time, regardless of whether you passed 3 words or 300.
+
+The critical property, which is what makes it worth anything:
+
+    "How do I get a refund?"   and   "Can I get my money back?"
+
+share almost no words - but their embeddings will score around 0.7-0.8 cosine
+similarity, because the model was trained on meaning, not spelling. Our word
+counting vectors from Part 1 would have scored these two 0.0.
+
+That gap is why embeddings exist and why they broke search wide open.
+
+
+HOW EMBEDDINGS ARE GENERATED (CONCEPTUALLY)
+-------------------------------------------
+You do not need the training details for this course, but you need the shape of
+the idea, because it explains the failure modes you will hit later.
+
+An embedding model is a neural network - usually a transformer, just like the
+LLMs from Module 2, but smaller and with a different job. Instead of predicting
+the next token, it produces one vector summarising the input.
+
+It is trained roughly like this:
+  1. Show it millions of pairs of texts that a human would call related -
+     question and its answer, a headline and its article, two paraphrases of
+     the same sentence.
+  2. Adjust the network so related pairs come out CLOSE together in vector
+     space.
+  3. Also show it unrelated pairs, and push those APART.
+
+Repeat billions of times and the space organises itself. This is called
+contrastive learning, and the one-line summary is:
+
+    Pull related things together, push unrelated things apart, until the
+    geometry of the space matches the semantics of the language.
+
+Nobody hand-labelled the 384 dimensions. They emerged. That is also why you
+cannot interpret dimension 57 - it does not correspond to a word we have.
+
+
+THE MODEL LANDSCAPE
+-------------------
+Commercial / API-based (need a key, cost money per token, nothing to install):
+
+  - OpenAI `text-embedding-3-small` (1536-D) and `text-embedding-3-large`
+    (3072-D). Strong quality, very cheap, the common default in production.
+    These support shortening the output vector, so you can trade a little
+    accuracy for a lot of storage.
+  - Google `gemini-embedding-001`. Well integrated with the Gemini stack, and
+    reachable on Google's free tier - useful for students with no card.
+  - Cohere Embed. Popular for multilingual and for search-specific tuning.
+
+Open source / run locally (free, private, no key, no network after download):
+
+  - `sentence-transformers/all-MiniLM-L6-v2` (384-D). Small (~90 MB), fast,
+    good enough for a huge amount of real work. This is what we use today.
+  - `sentence-transformers/all-mpnet-base-v2` (768-D). Noticeably better
+    quality, several times slower.
+  - The BGE and E5 families. Currently among the strongest open models, and
+    genuinely competitive with paid APIs.
+
+How to choose, in practice:
+  - Prototyping, teaching, or private data that must not leave the building →
+    open source, local.
+  - Production at scale where you would rather not run GPUs → paid API.
+  - Always check the MTEB leaderboard for current rankings rather than
+    trusting any list written months ago, including this one.
+
+THE ONE RULE YOU MUST NOT BREAK
+-------------------------------
+    Use the SAME embedding model for your documents and for your queries.
+    Always. No exceptions.
+
+Two different models produce vectors in two different, unrelated spaces.
+Comparing across them is like comparing a Karachi street address with a Lahore
+one and concluding they are close because both start with "5". The numbers
+compute fine; the answer is garbage.
+
+Corollary that bites teams in production: if you switch embedding models, you
+must re-embed your entire database. Budget for it.
+
+
+TOKENIZATION - THE STEP BEFORE THE EMBEDDING
+--------------------------------------------
+Recall from Module 2, Lecture 02: models cannot read strings, so text is first
+split into subword TOKENS and each token is mapped to an integer ID.
+
+Here is how that connects to today:
+
+    "Can I get my money back?"
+        ↓  tokenizer
+    ["Can", " I", " get", " my", " money", " back", "?"]
+        ↓  vocabulary lookup
+    [3868, 357, 733, 616, 1637, 736, 30]
+        ↓  transformer
+    one vector per token  (7 vectors of 384 numbers each)
+        ↓  pooling  (usually: average them)
+    ONE vector of 384 numbers  ←  this is the sentence embedding
+
+That pooling step is the bit students miss. The model produces a vector per
+token; the embedding model then combines them into a single vector for the
+whole input. Mean pooling is the most common approach.
+
+Two practical consequences:
+
+1. THERE IS A MAXIMUM INPUT LENGTH. `all-MiniLM-L6-v2` handles 256 word pieces
+   - roughly 200 words. Text beyond that is silently TRUNCATED. Not an error,
+   no warning: the tail of your paragraph is simply ignored, and you get an
+   embedding of the first part only. Students hit this and cannot work out why
+   long documents retrieve badly.
+
+2. MEANING GETS DILUTED IN LONG TEXT. Averaging 10 tokens gives you a sharp
+   vector. Averaging 250 tokens covering five different topics gives you a
+   blurry average that is close to nothing in particular.
+
+Both of these are the reason CHUNKING exists - splitting documents into small
+passages before embedding them. That is a Week 8 topic, but plant the flag now
+so it does not appear out of nowhere.
+
+
+READING SIMILARITY SCORES CORRECTLY
+-----------------------------------
+Set expectations before running the code, or students will think it is broken.
+
+Theory says cosine ranges -1 to 1. In practice, with modern sentence embedding
+models on ordinary text, you will see roughly:
+
+    0.85 - 1.00   near-identical meaning, or a paraphrase
+    0.60 - 0.85   clearly related, same topic
+    0.35 - 0.60   loosely related, shares some context
+    0.10 - 0.35   unrelated  ← note: NOT zero
+    below 0.10    rare in practice
+
+Two things surprise everyone:
+
+  - Unrelated sentences score around 0.1-0.3, not 0.0. Real text shares
+    structure - both are English, both are sentences, both are about *things
+    in the world*. The model sees that.
+  - Negative scores basically do not occur. Do not expect "hot" and "cold" to
+    score -1. They will score HIGH (~0.7), because they are both temperature
+    words used in identical contexts. Embeddings capture relatedness, not
+    agreement.
+
+That last point deserves a warning label, because it causes real bugs:
+
+    "I loved this product"  vs  "I hated this product"
+    → high cosine similarity, despite opposite sentiment.
+
+Embeddings measure "is this about the same thing", not "does this say the same
+thing". If you need sentiment or contradiction, that is a different tool. This
+is also why RAG can retrieve a passage that is on-topic but says the opposite of
+what the user needs - and why the LLM step after retrieval still matters.
+
+Practical rule: thresholds are relative, not absolute. Never hardcode
+`if score > 0.8` from intuition. Run your own data through your own model, look
+at the actual distribution, and pick a threshold from that. Better still, skip
+thresholds and just take the top-k results.
+
+
+SEEING THE STRUCTURE - 2-D PROJECTION
+-------------------------------------
+We cannot see 384 dimensions. But we can PROJECT down to 2 and plot the result,
+which is the most convincing demo of the day.
+
+Two standard tools:
+
+  - PCA (Principal Component Analysis). Finds the two directions along which
+    the data varies most, and flattens onto them. Fast, deterministic,
+    preserves overall structure. Use this by default.
+  - t-SNE. Optimises to keep near neighbours near. Prettier, tighter clusters,
+    but slow, random-seeded, and the distances BETWEEN clusters are not
+    meaningful. Fine for pictures, dangerous for conclusions.
+
+    ANALOGY - the shadow.
+    Projection is a shadow of a 3-D object on a wall. A shadow loses real
+    information - two things that touch in the shadow may be far apart in
+    reality. So treat the plot as an intuition-builder, never as evidence.
+    Always compute the actual similarity on the FULL vectors.
+
+What the plot will show: sentences about food cluster in one region, sports in
+another, programming in a third - with no labels given to the model, and no
+shared keywords required. Meaning alone produced the grouping. Pause on that
+slide. It is the moment the whole idea becomes real for most students.
+
+    PAIRS WITH: code_examples/02_sentence_embeddings_and_similarity.py
+                code_examples/03_visualize_embeddings_pca.py
+
+
+BEYOND TEXT - ONE PARAGRAPH ONLY
+--------------------------------
+The same trick works on other data types: image models (CLIP and successors)
+embed pictures into a vector space, and audio and video models do the same. In
+a MULTI-MODAL embedding space, a photo of a cat and the sentence "a cat sitting
+on a wall" land near each other - which is how "search my photos by describing
+them" works. Same maths, same cosine similarity, different input. We stay with
+text for this module.
+
+
+================================================================================
+PART 3 - VECTOR DATABASES (INTRO ONLY)
+================================================================================
+
+Deliberately short. This is the appetizer; next lecture is the meal.
+
+
+WHY YOUR NORMAL DATABASE CANNOT DO THIS
+---------------------------------------
+You know SQL. So try to write the query.
+
+    SELECT * FROM documents WHERE content LIKE '%money back%';
+
+The user asked "how do I get a refund?". Your policy document says "refund
+policy". `LIKE` finds nothing useful. Add full-text search and you get slightly
+better keyword matching, but it is still matching CHARACTERS, and:
+
+  - it cannot connect "car" to "vehicle"
+  - it cannot connect "how do I get my money back" to "refund policy"
+  - it cannot connect "sasta khana" to "affordable food"
+
+Now try storing embeddings in Postgres as a column and doing it properly:
+
+    SELECT * FROM documents ORDER BY cosine_sim(embedding, :query) LIMIT 5;
+
+This is correct, and for a few thousand rows it is genuinely fine. The problem
+is that there is no index that helps. The database must compute a similarity
+against EVERY row, every time. That is a full table scan with 384 multiplies
+per row. At 10 million documents, per query, that is billions of floating point
+operations - and it happens again for the next user.
+
+The gap in one line:
+
+    A traditional database is built for EXACT MATCHING on scalar values -
+    equality, ranges, sorting. A vector database is built for APPROXIMATE
+    NEAREST NEIGHBOUR search in high-dimensional space. Different question,
+    different data structure.
+
+(Honesty note for the curious student: Postgres with the `pgvector` extension
+does add real vector indexes, and it is a perfectly good production choice if
+you are already on Postgres. The distinction is about capability, not brand.)
+
+
+THE THREE CORE OPERATIONS
+-------------------------
+Every vector database, whichever vendor, does these three things.
+
+1. INSERT (sometimes: upsert)
+   Store a vector along with an ID and some metadata - the original text, a
+   source filename, a page number, a timestamp. The metadata matters more than
+   beginners expect: it is what lets you cite sources and filter results later.
+
+2. INDEX
+   Organise the stored vectors so that searching does not require checking all
+   of them. This is where the engineering lives, and where the vendors compete.
+
+3. QUERY (nearest neighbour search)
+   Given a query vector and a number k, return the k most similar stored
+   vectors, with their scores and metadata.
+
+The pattern you will use for the rest of the course:
+
+    embed the documents  →  insert them  →  embed the user's question  →
+    query for top-k  →  hand those k passages to the LLM as context
+
+That last arrow is RAG. You now have every piece except the arrow itself.
+
+
+APPROXIMATE NEAREST NEIGHBOUR (ANN) - THE IDEA
+----------------------------------------------
+Exact search means comparing your query against every single vector. It is
+perfectly accurate and it does not scale.
+
+ANN says: accept being *almost* always right, in exchange for being enormously
+faster. Instead of checking 10 million vectors, a good index checks a few
+thousand well-chosen candidates and returns results that are correct maybe
+95-99% of the time.
+
+    ANALOGY - finding a shop in a big city.
+    Exact search = walk into every shop in Karachi and check.
+    ANN search   = go to the electronics market, then check the shops on that
+                   street. You might miss one good shop in an odd location.
+                   You will find what you need in minutes instead of months.
+
+The trade-off is called the recall/speed trade-off, and every vector database
+exposes knobs for it. There are several families of indexing algorithms - HNSW
+graphs, IVF clustering, product quantisation. We are not opening any of those
+today. What you need now is only this: exact search does not scale, so
+production systems accept a tiny accuracy loss for an enormous speed gain.
+
+
+THE LANDSCAPE - ONE LINE EACH
+-----------------------------
+  - FAISS      - Meta's library, not a server. Runs in your Python process,
+                 extremely fast, no persistence or metadata unless you build
+                 it. Perfect for learning and for embedded use. Today's tool.
+  - Chroma     - developer-friendly, pip-installable, runs embedded or as a
+                 server. The usual choice for a first real RAG project.
+  - Qdrant     - open source, written in Rust, excellent metadata filtering,
+                 runs locally in Docker or as managed cloud. Very popular right
+                 now.
+  - Weaviate   - open source, schema and module oriented, can generate the
+                 embeddings for you.
+  - Pinecone   - fully managed cloud service, no infrastructure to run, paid.
+                 The "just make it work" option.
+  - pgvector   - an extension that adds vector search to PostgreSQL. Ideal when
+                 you already run Postgres and do not want another system.
+  - Milvus     - built for very large scale and distributed deployments.
+
+Do not memorise this list. Know that the landscape exists, that they all
+implement insert/index/query, and that migrating between them is mostly
+mechanical work. The concepts transfer completely.
+
+
+HANDS-ON - FAISS
+----------------
+We use FAISS today for one reason: `pip install faiss-cpu` and you are done. No
+server, no Docker, no account, no key. It keeps the focus on the concept rather
+than on setup.
+
+The demo does exactly four things:
+  1. Embed a small set of sentences with sentence-transformers.
+  2. Normalise the vectors and add them to a FAISS index.
+  3. Embed a query sentence.
+  4. Search for the top-k nearest, and print the results with their scores.
+
+Watch for these when you run it:
+  - The best match usually shares NO words with the query.
+  - Scores drop off as you go down the list - result 1 will be far ahead of
+    result 5.
+  - It always returns k results, even for a nonsense query. A vector search
+    never says "nothing found." It returns the least-bad matches available.
+    That is a real trap in RAG systems, and we will deal with it next week.
+
+    PAIRS WITH: code_examples/04_faiss_similarity_search.py
+
+
+THE BRIDGE
+----------
+    Today we used FAISS in-memory for a quick demo. In our next lecture, we'll
+    go deep into VectorDBs and build a full RAG pipeline without any framework
+    - this is just the appetizer.
+
+No LangChain, no abstractions, nothing hidden. You will write the loading, the
+chunking, the embedding, the storing, the retrieval and the prompt assembly
+yourself. Then - and only then - we bring in LangChain, and you will recognise
+every single thing it is doing for you. That is the point of the ordering.
+
+
+================================================================================
+LIVE DEMO - RUN THESE IN CLASS
+================================================================================
+
+1. TENSORFLOW EMBEDDING PROJECTOR
+       https://projector.tensorflow.org
+   Loads a real word embedding space in an interactive 3-D view. Search for
+   "cricket" and rotate the cloud to show its neighbours. Then search a word
+   from the class - "karachi", "food" - and let them see the neighbourhoods.
+   The single best visual for the "city of meaning" analogy. Two minutes.
+
+2. THE OPENAI TOKENIZER, AGAIN
+       https://platform.openai.com/tokenizer
+   Thirty seconds only, as a callback to Module 2. Paste a sentence, remind
+   them these tokens are exactly what goes into the embedding model, then move
+   on.
+
+3. YOUR OWN CODE
+   Run `01_vectors_and_cosine_similarity.py` immediately after the paper
+   exercise so the class can check their arithmetic. Then run 02, 03 and 04 in
+   order. Script 03 writes a PNG - project it.
+
+4. BREAK THE MODEL ON PURPOSE
+   In script 02, edit the sentence list live and add:
+       "I loved this movie."  /  "I hated this movie."
+   Ask the class to predict the score before you run it. They will guess low.
+   It comes out high. That surprise teaches the relatedness-vs-agreement
+   lesson better than any slide.
+
+
+================================================================================
+COMMON QUESTIONS
+================================================================================
+
+"Is an embedding the same as the LLM's internal representation?"
+    Related but not the same. Both are vectors in a learned space. An LLM's
+    internal vectors are per-token and change layer by layer; an embedding
+    model outputs one final vector for the whole input, specifically optimised
+    so that cosine similarity between two of them is meaningful. Different job,
+    same family of ideas.
+
+"Can I convert an embedding back into the original text?"
+    No, not reliably. It is lossy compression of meaning, not an encoding. You
+    always store the original text alongside the vector - which is exactly why
+    the metadata in step 1 of a vector database matters.
+
+"Why not just use ChatGPT to compare two sentences?"
+    You could, for two sentences. Now do it for 10 million documents on every
+    user query. Embeddings turn a language problem into an arithmetic problem,
+    and arithmetic is roughly a million times cheaper.
+
+"Do embeddings work for Urdu / Roman Urdu?"
+    For Urdu, yes, if you pick a multilingual model - the default MiniLM is
+    English-focused and will do poorly. Roman Urdu is genuinely harder because
+    spelling is inconsistent and it is under-represented in training data.
+    Worth testing honestly before promising a client anything. This is a good
+    final-project area for anyone interested.
+
+"How much does this cost?"
+    Today, nothing - it all runs on your laptop. With a paid API, embedding is
+    the cheapest thing in the whole stack, typically a small fraction of what
+    generation costs for the same text. The expensive part of RAG is almost
+    never the embedding.
+
+
+================================================================================
+KEY TAKEAWAYS
+================================================================================
+1. A vector is an ordered list of numbers with a magnitude and a direction. For
+   meaning, the DIRECTION carries the signal and the magnitude is mostly noise.
+
+2. Cosine similarity is the dot product divided by both magnitudes. It measures
+   angle only, ranges -1 to 1, and is the default for text because it ignores
+   document length - which Euclidean distance cannot do.
+
+3. If vectors are normalised to unit length, cosine similarity is exactly the
+   dot product. That is why production systems normalise on insert.
+
+4. An embedding is a fixed-length vector produced by a model trained so that
+   similar meanings land close together. It captures meaning, not spelling -
+   which is why "refund" matches "money back".
+
+5. Embeddings measure relatedness, not agreement. "I loved it" and "I hated it"
+   score high. Know the failure mode before you ship on it.
+
+6. Use the SAME embedding model for documents and queries, always. Changing the
+   model means re-embedding everything.
+
+7. High dimensionality (384/768/1536) means many learned descriptors, not
+   mysticism. The distance formula is identical to the 2-D one with more terms.
+
+8. Vector databases exist because normal databases index for exact matches, not
+   for nearest neighbours in high-dimensional space. They do three things:
+   insert, index, query.
+
+9. ANN trades a small amount of accuracy for an enormous amount of speed, and
+   that trade is what makes similarity search viable at scale.
+
+10. A vector search ALWAYS returns k results, even when nothing relevant exists.
+    It never says "not found". Plan for that.
+
+
+================================================================================
+WHAT'S NEXT
+================================================================================
+Next lecture: RETRIEVAL AUGMENTED GENERATION - FROM SCRATCH, NO FRAMEWORK.
+
+You now have both halves of the puzzle:
+    Module 2 - an LLM that reasons and writes well, but does not know your data.
+    Today    - a way to find the right passage of your data by meaning.
+
+RAG is the wire between them. Next session we build the full pipeline by hand:
+
+    load documents  →  CHUNK them sensibly  →  embed each chunk  →
+    store in a vector DB with metadata  →  embed the user's question  →
+    retrieve top-k chunks  →  assemble a prompt containing them  →
+    generate a grounded answer WITH CITATIONS
+
+Every arrow will be code you wrote. No LangChain until you have done it the
+hard way once - because you cannot debug an abstraction over a process you have
+never performed yourself.
+
+The specific questions we will answer:
+  - How big should a chunk be, and where do you split? (This decides whether
+    your RAG system is good or useless. It is the single highest-leverage
+    decision in the pipeline.)
+  - What do you do when retrieval returns confident nonsense?
+  - How do you make the model say "I don't know" instead of inventing an
+    answer?
+  - How do you show the user WHERE the answer came from?
+
+BEFORE NEXT CLASS
+-----------------
+  - Run all four scripts from today and make sure your environment works.
+    Getting `sentence-transformers` and `torch` installed is the slowest part
+    of this module - do not discover a broken setup during the RAG lecture.
+  - Edit the sentence list in script 02 with your own examples, including some
+    in Urdu or Roman Urdu, and observe where the model does well and where it
+    falls apart.
+  - Bring a document you actually care about - a PDF, a policy, your CV, your
+    university handbook. We will build a RAG system over your own file, and it
+    is far more motivating when the data is yours.
+
+
+================================================================================
+PAIRS WITH
+----------
+code_examples/01_vectors_and_cosine_similarity.py     (no downloads, pure NumPy)
+code_examples/02_sentence_embeddings_and_similarity.py
+code_examples/03_visualize_embeddings_pca.py
+code_examples/04_faiss_similarity_search.py
+================================================================================

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Signup</title>
+</head>
+
+<body>
+
+<h1>Create Account</h1>
+
+{% if errors %}
+
+<ul style="color:red">
+
+    {% for error in errors %}
+        <li>{{ error }}</li>
+    {% endfor %}
+
+</ul>
+
+{% endif %}
+
+<form method="POST">
+
+    <p>
+
+        Username
+
+        <input
+            type="text"
+            name="username"
+            value="{{ data.get('username','') }}">
+
+    </p>
+
+    <p>
+
+        Email
+
+        <input
+            type="text"
+            name="email"
+            value="{{ data.get('email','') }}">
+
+    </p>
+
+    <p>
+
+        Age
+
+        <input
+            type="text"
+            name="age"
+            value="{{ data.get('age','') }}">
+
+    </p>
+
+    <button>Create Account</button>
+
+</form>
+
+<p>
+
+<a href="{{ url_for('index') }}">
+Home
+</a>
+
+</p>
+
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Multiplication Table</title>
+</head>
+<body>
+
+    <h2>Multiplication Table Generator</h2>
+
+    <form method="POST">
+        <input type="number" name="number" required>
+        <button type="submit">Show Table</button>
+    </form>
+
+    {% if table %}
+        <h3>Result</h3>
+        {% for row in table %}
+            {{ row }}<br>
+        {% endfor %}
+    {% endif %}
+
+</body>
+</html>

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>MindCoach AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="page-shell">
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+    <div class="bg-grid"></div>
+
+    <main class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">
+            <span>MC</span>
+          </div>
+          <div>
+            <h1>MindCoach AI</h1>
+            <p>Private, session-only coaching with a personalized onboarding flow.</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="status-pill">
+            <span class="dot"></span>
+            Session active
+          </span>
+
+          {% if profile %}
+          <form action="{{ url_for('reset') }}" method="post">
+            <button class="ghost-btn" type="submit">Reset Session</button>
+          </form>
+          {% endif %}
+        </div>
+      </header>
+
+      {% if not profile %}
+      <section class="hero card">
+        <div class="hero-copy">
+          <span class="eyebrow">Welcome</span>
+          <h2>Start with a few details, then the coach adapts to you.</h2>
+          <p>
+            This experience is designed to feel calm, human, and focused.
+            Tell me what matters most and I will tailor the conversation around it.
+          </p>
+
+          <div class="hero-points">
+            <div class="point">
+              <strong>Fast setup</strong>
+              <span>Capture context in under a minute.</span>
+            </div>
+            <div class="point">
+              <strong>Session-only memory</strong>
+              <span>No long-term storage, just this conversation.</span>
+            </div>
+            <div class="point">
+              <strong>Gentle UX</strong>
+              <span>Clean layout, clear focus, minimal friction.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-panel">
+          <div class="mini-card">
+            <div class="mini-card-label">What you can share</div>
+            <div class="chip-row">
+              <span class="chip">Stress</span>
+              <span class="chip">Confidence</span>
+              <span class="chip">Overthinking</span>
+              <span class="chip">Motivation</span>
+              <span class="chip">Relationships</span>
+              <span class="chip">Career</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card onboarding-card">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">Onboarding</span>
+            <h3>Create your profile</h3>
+          </div>
+          <p class="section-note">Fields marked optional can be skipped.</p>
+        </div>
+
+        <form class="profile-form" action="{{ url_for('setup') }}" method="post">
+          <div class="grid-2">
+            <div class="field">
+              <label for="name">Name <span>*</span></label>
+              <input id="name" name="name" type="text" placeholder="Your name" required>
+            </div>
+
+            <div class="field">
+              <label for="age">Age</label>
+              <input id="age" name="age" type="text" placeholder="Optional">
+            </div>
+
+            <div class="field">
+              <label for="occupation">Occupation</label>
+              <input id="occupation" name="occupation" type="text" placeholder="Student, employee, freelancer...">
+            </div>
+
+            <div class="field">
+              <label for="main_concern">Main concern</label>
+              <select id="main_concern" name="main_concern">
+                <option value="">Select one</option>
+                <option>Stress</option>
+                <option>Anxiety</option>
+                <option>Overthinking</option>
+                <option>Motivation</option>
+                <option>Confidence</option>
+                <option>Relationships</option>
+                <option>Career</option>
+                <option>Studies</option>
+                <option>Loneliness</option>
+                <option>Other</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="feeling">How are you feeling lately?</label>
+              <select id="feeling" name="feeling">
+                <option value="">Select one</option>
+                <option>Great</option>
+                <option>Okay</option>
+                <option>Mixed</option>
+                <option>Low</option>
+                <option>Overwhelmed</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="goal">What do you want help with?</label>
+              <input id="goal" name="goal" type="text" placeholder="Feeling calmer, building confidence...">
+            </div>
+
+            <div class="field">
+              <label for="stress_method">How do you usually handle stress?</label>
+              <input id="stress_method" name="stress_method" type="text" placeholder="Music, walking, talking, sleep...">
+            </div>
+
+            <div class="field field-full">
+              <label for="notes">Anything else I should know?</label>
+              <textarea id="notes" name="notes" rows="3" placeholder="Optional context"></textarea>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button class="primary-btn" type="submit">
+              Start Coaching
+              <span>→</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {% else %}
+      <section class="profile-summary card">
+        <div class="summary-left">
+          <span class="eyebrow">Active profile</span>
+          <h2>Hello, {{ profile.name }}</h2>
+          <p>
+            {% if profile.main_concern %}Main concern: <strong>{{ profile.main_concern }}</strong>.{% endif %}
+            {% if profile.goal %} Goal: <strong>{{ profile.goal }}</strong>.{% endif %}
+          </p>
+        </div>
+
+        <div class="summary-right">
+          <div class="summary-metric">
+            <span class="metric-label">Mode</span>
+            <strong>Supportive coaching</strong>
+          </div>
+          <div class="summary-metric">
+            <span class="metric-label">Memory</span>
+            <strong>Session-only</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="chat-card card">
+        <div class="chat-header">
+          <div>
+            <span class="eyebrow">Conversation</span>
+            <h3>Talk to MindCoach AI</h3>
+          </div>
+          <div class="chat-hint">Press Enter to send • Shift + Enter for newline</div>
+        </div>
+
+        <div class="quick-actions" aria-label="Quick prompts">
+          <button type="button" class="quick-chip" data-prompt="I want help calming my mind right now.">Calm me down</button>
+          <button type="button" class="quick-chip" data-prompt="I have been overthinking a lot lately.">Overthinking</button>
+          <button type="button" class="quick-chip" data-prompt="Help me build confidence today.">Confidence</button>
+          <button type="button" class="quick-chip" data-prompt="I need motivation to get started.">Motivation</button>
+        </div>
+
+        <div id="chatWindow" class="chat-window" aria-live="polite" aria-label="Chat messages">
+          {% for msg in messages %}
+            <div class="bubble {{ msg.role }}">
+              <div class="bubble-meta">
+                <span class="bubble-role">{{ "You" if msg.role == "user" else "MindCoach AI" }}</span>
+                <span class="bubble-time">Now</span>
+              </div>
+              <div class="bubble-text">{{ msg.content }}</div>
+            </div>
+          {% endfor %}
+        </div>
+
+        <form id="chatForm" class="chat-form">
+          <div class="composer">
+            <textarea
+              id="messageInput"
+              rows="1"
+              placeholder="Type your message..."
+              autocomplete="off"
+              aria-label="Type your message"
+            ></textarea>
+            <div class="composer-footer">
+              <span id="charCount">0</span>
+              <span>characters</span>
+            </div>
+          </div>
+
+          <button class="primary-btn send-btn" type="submit" id="sendBtn">
+            Send
+            <span>↗</span>
+          </button>
+        </form>
+      </section>
+      {% endif %}
+    </main>
+  </div>
+
+  {% if profile %}
+  <script>
+    window.APP_STATE = {
+      chatUrl: "{{ url_for('chat') }}",
+      resetUrl: "{{ url_for('reset') }}"
+    };
+  </script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% endif %}
+</body>
+</html>

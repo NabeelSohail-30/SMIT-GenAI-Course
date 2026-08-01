@@ -1,0 +1,42 @@
+# SMIT GenAI Course - Module 3: RAG & Knowledge Systems
+# Lecture 01 - Vectors, Embeddings and Vector Databases
+#
+# Install with:  pip install -r requirements.txt
+#
+# NOTHING HERE NEEDS AN API KEY. Every script in this lecture runs locally
+# and costs nothing. Scripts 02, 03 and 04 download a ~90 MB model on their
+# first run and are fully offline afterwards.
+#
+# INSTRUCTOR NOTE: these are minimum-version floors, not exact pins. Exact
+# pins rot quickly in this ecosystem and cause install failures on student
+# laptops months later. Before teaching, run a clean install in a fresh venv
+# and confirm it still resolves.
+
+# --- core numerics ----------------------------------------------------------
+numpy>=1.26                 # script 01 needs ONLY this - useful for students
+                            # whose environment is still being fixed
+
+# --- embeddings -------------------------------------------------------------
+sentence-transformers>=3.0  # scripts 02, 03, 04
+                            # Pulls in `transformers` and `torch` automatically.
+                            # This is the big install (~2 GB with torch) and the
+                            # slowest part of setting up this module. Do it
+                            # BEFORE class, not during it.
+                            #
+                            # If disk space or bandwidth is tight, install the
+                            # CPU-only build of torch first - it is far smaller
+                            # than the default CUDA wheels on Linux:
+                            #   pip install torch --index-url \
+                            #     https://download.pytorch.org/whl/cpu
+                            #   pip install -r requirements.txt
+
+# --- vector search ----------------------------------------------------------
+faiss-cpu>=1.8              # script 04
+                            # NOTE: the package is `faiss-cpu`, but you
+                            # `import faiss`. This confuses everyone once.
+                            # There is a `faiss-gpu` build too; you do not need
+                            # it, and it is fussier to install.
+
+# --- dimensionality reduction and plotting ----------------------------------
+scikit-learn>=1.4           # script 03 - PCA
+matplotlib>=3.8             # script 03 - the 2-D plot

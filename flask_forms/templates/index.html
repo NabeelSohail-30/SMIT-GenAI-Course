@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Flask Form Handling</title>
+</head>
+
+<body>
+
+    <h1>Flask Form Handling Demo</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+
+            <ul>
+            {% for category, message in messages %}
+                <li><strong>{{ category }}</strong> :
+                    {{ message }}
+                </li>
+            {% endfor %}
+            </ul>
+
+        {% endif %}
+    {% endwith %}
+
+    <hr>
+
+    <h2>Add Task</h2>
+
+    <form method="POST" action="{{ url_for('add_task') }}">
+
+        <input
+            type="text"
+            name="title"
+            placeholder="Task title">
+
+        <button>Add</button>
+
+    </form>
+
+    <h3>Tasks</h3>
+
+    <ul>
+
+    {% for task in tasks %}
+        <li>{{ task }}</li>
+    {% else %}
+        <li>No tasks yet.</li>
+    {% endfor %}
+
+    </ul>
+
+    <hr>
+
+    <h2>Subscribers</h2>
+
+    <ul>
+
+    {% for email in subscribers %}
+        <li>{{ email }}</li>
+    {% else %}
+        <li>No subscribers.</li>
+    {% endfor %}
+
+    </ul>
+
+    <p>
+        <a href="{{ url_for('subscribe') }}">
+            Subscribe Form
+        </a>
+    </p>
+
+    <p>
+        <a href="{{ url_for('signup') }}">
+            Signup Form
+        </a>
+    </p>
+
+</body>
+</html>
